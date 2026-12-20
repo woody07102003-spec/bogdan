@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+/* node tools/web_check.mjs [--out DIR] — автотест в headless Chrome (390×844, DPR 2):
+ *   старт → жест джойстика → поимка → карточка → «Ещё раз» → сбор украшения → resize.
+ * Поднимает свой статический сервер на случайном порту. */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+
+function loadPlaywright() {
+  const candidates = [
+    'playwright-core',
+    '/home/skam/.local/lib/node_modules/@playwright/cli/node_modules/playwright-core',
+    path.join(path.dirname(fs.realpathSync(process.execPath)), '../lib/node_modules/@playwright/cli/node_modules/playwright-core')
+  ];
+  for (const c of candidates) {
+    try { return require(c); } catch (e) {}
+  }
+  throw new Error('playwright-core не найден — установи @playwright/cli');
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+function startServer() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      let p = decodeURIComponent(req.url.split('?')[0]);
+      if (p === '/') p = '/index.html';
+      const file = path.join(ROOT, p);
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+    srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port }));
+  });
+}
+
+const args = process.argv.slice(2);
+let OUT = path.join(os.tmpdir(), 'bogdan-webcheck');
+const oi = args.indexOf('--out');
+if (oi >= 0 && args[oi + 1]) OUT = args[oi + 1];
+fs.mkdirSync(OUT, { recursive: true });
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log('PASS ' + name); }
+  else { fail++; console.log('FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
+};
+
+const { chromium } = loadPlaywright();
+const { srv, port } = await startServer();
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
+  args: ['--no-sandbox', '--disable-gpu']
+});
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+
+const url = `http://127.0.0.1:${port}/index.html?nosw=1`;
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForTimeout(700);
+
+// 1. старт
+let st = await page.evaluate(() => window.__state());
+ok('start screen shown', st.mode === 'ready' && st.startShown === true, JSON.stringify({ mode: st.mode, startShown: st.startShown }));
+ok('photo sprite loaded', st.spriteReady === true);
+ok('viewport 390x844', st.w === 390 && st.h === 844, st.w + 'x' + st.h);
+await page.screenshot({ path: path.join(OUT, '01-start.png') });
+
+// 2. старт игры + жест джойстика одним evaluate
+const gesture = await page.evaluate(async () => {
+  document.getElementById('btn-start').click();
+  await new Promise((r) => setTimeout(r, 250));
+  const c = document.getElementById('game');
+  const ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: x, clientY: y, pointerId: 7, pointerType: 'touch' }));
+  const s0 = window.__state();
+  ev('pointerdown', 200, 620);
+  ev('pointermove', 130, 560);
+  await new Promise((r) => setTimeout(r, 600));
+  const s1 = window.__state();
+  const jy = [];
+  for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r, 60)); jy.push(window.__state().jy); }
+  ev('pointermove', 200, 700);
+  await new Promise((r) => setTimeout(r, 400));
+  const s2 = window.__state();
+  ev('pointerup', 200, 700);
+  await new Promise((r) => setTimeout(r, 420));
+  const s3 = window.__state();
+  return { s0, s1, s2, s3, jy };
+});
+ok('start button starts the run', gesture.s0.mode === 'run' && gesture.s0.startShown === false, gesture.s0.mode);
+ok('joystick drag moves the girl', Math.hypot(gesture.s1.girl.x - gesture.s0.girl.x, gesture.s1.girl.y - gesture.s0.girl.y) > 40,
+  (gesture.s1.girl.x - gesture.s0.girl.x).toFixed(1) + ',' + (gesture.s1.girl.y - gesture.s0.girl.y).toFixed(1));
+ok('girl run cycle is active', gesture.s1.girl.moving === 1);
+ok('bust jiggle spring is alive', gesture.jy.some((v) => Math.abs(v) > 0.8), gesture.jy.map((v) => v.toFixed(2)).join(','));
+ok('chaser starts moving after grace', Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y) > 20,
+  Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y).toFixed(1));
+ok('pointerup stops the girl input', gesture.s3.girl.moving === 0 || gesture.s3.mode === 'caught');
+await page.screenshot({ path: path.join(OUT, '02-run.png') });
+
+// 3. проверим сбор украшения (телепорт на предмет)
+const collect = await page.evaluate(async () => {
+  const sim = window.__game.sim;
+  const before = { c: sim.count, s: sim.score };
+  if (sim.state !== 'run') return { skip: true, state: sim.state };
+  const it = sim.items[0];
+  if (!it) return { skip: true };
+  sim.girl.x = it.x; sim.girl.y = it.y;
+  await new Promise((r) => setTimeout(r, 150));
+  return { skip: false, before, after: { c: sim.count, s: sim.score }, value: it.value, kind: it.kind };
+});
+if (!collect.skip) {
+  ok('jewelry pickup increments count', collect.after.c === collect.before.c + 1);
+  ok('jewelry pickup adds its value', collect.after.s === collect.before.s + collect.value, collect.after.s + ' vs ' + (collect.before.s + collect.value));
+} else {
+  console.log('  (collect skipped: ' + JSON.stringify(collect) + ')');
+}
+
+// 4. поимка: ставим Богдана вплотную
+const caught = await page.evaluate(async () => {
+  const sim = window.__game.sim;
+  sim.chaser.x = sim.girl.x; sim.chaser.y = sim.girl.y + 20;
+  await new Promise((r) => setTimeout(r, 1000));
+  return {
+    state: window.__state(),
+    title: document.querySelector('#caught h2') ? document.querySelector('#caught h2').textContent.replace(/\s+/g, ' ').trim() : '',
+    time: document.getElementById('c-time').textContent,
+    count: document.getElementById('c-count').textContent,
+    score: document.getElementById('c-score').textContent,
+    line: sim.chaser.shoutText
+  };
+});
+ok('caught by Bogdan', caught.state.mode === 'caught' && caught.state.caughtShown === true, JSON.stringify({ mode: caught.state.mode, shown: caught.state.caughtShown }));
+ok('catch line is «Попалась, грязнулька!»', caught.line === 'Попалась, грязнулька!' && caught.title.includes('ПОПАЛАСЬ') && caught.title.includes('ГРЯЗНУЛЬКА'),
+  caught.line + ' / ' + caught.title);
+ok('caught card shows stats', /\d:\d\d/.test(caught.time) && caught.count !== '' && caught.score !== '', JSON.stringify([caught.time, caught.count, caught.score]));
+await page.screenshot({ path: path.join(OUT, '03-caught.png') });
+
+// 5. «Ещё раз»
+const again = await page.evaluate(async () => {
+  document.getElementById('btn-again').click();
+  await new Promise((r) => setTimeout(r, 250));
+  const s = window.__state();
+  return { mode: s.mode, caughtShown: s.caughtShown, count: s.count, score: s.score, time: s.time };
+});
+ok('«Ещё раз» restarts clean', again.mode === 'run' && again.caughtShown === false && again.count === 0 && again.score === 0 && again.time < 1,
+  JSON.stringify(again));
+
+// 6. resize (как на iPhone: событие без смены размера)
+const rz = await page.evaluate(async () => {
+  window.dispatchEvent(new Event('resize'));
+  await new Promise((r) => setTimeout(r, 450));
+  const s = window.__state();
+  const c = document.getElementById('game');
+  const cx = c.getContext('2d');
+  const d = cx.getImageData(Math.round(195 * devicePixelRatio), Math.round(420 * devicePixelRatio), 1, 1).data;
+  return { w: s.w, h: s.h, mode: s.mode, px: [d[0], d[1], d[2]], err: !!document.getElementById('__errbar') };
+});
+ok('after resize world is still drawn', rz.px[0] + rz.px[1] + rz.px[2] > 60, JSON.stringify(rz.px));
+ok('no in-page error overlay', rz.err === false);
+ok('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
+
+await browser.close();
+srv.close();
+console.log('\n==== ' + pass + ' passed, ' + fail + ' failed ====');
+console.log('shots: ' + OUT);
+process.exit(fail ? 1 : 0);

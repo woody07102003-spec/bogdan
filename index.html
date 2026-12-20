@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f7efe6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Богдан">
+<title>Не догонишь, Богдан!</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div id="safe-probe" aria-hidden="true"></div>
+
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" aria-hidden="true">
+  <div class="pill" id="hud-time"><span class="lbl">время</span><b id="t-time">0:00</b></div>
+  <div class="pill" id="hud-jew">
+    <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2l7 7-7 13L5 9z" fill="#f0bd45"/><path d="M12 2l3.2 7L12 22 8.8 9z" fill="#ffe6a0"/></svg>
+    <b id="t-count">0</b><span class="val" id="t-score">0</span>
+  </div>
+  <div id="rage"><i id="rage-fill"></i></div>
+</div>
+
+<p id="hint">Тяни пальцем в любом месте — беги</p>
+
+<!-- Стартовый экран -->
+<div id="start" class="overlay">
+  <div class="start-wrap">
+    <p class="kicker">шуточная игра</p>
+    <h1>Не догонишь,<br>Богдан!</h1>
+    <p class="lead">Ты — красотка. Собирай украшения и не дай Богдану себя поймать.</p>
+    <button id="btn-start" type="button">Погнали!</button>
+    <p class="tiny">палец в любом месте экрана — девушка бежит за пальцем</p>
+  </div>
+</div>
+
+<!-- Экран поимки -->
+<div id="caught" class="overlay" hidden>
+  <div class="card">
+    <img id="caught-photo" src="assets/bogdan-photo.png" alt="Богдан">
+    <h2>ПОПАЛАСЬ,<br>ГРЯЗНУЛЬКА!</h2>
+    <div class="stats">
+      <div><span>продержалась</span><b id="c-time">0:00</b></div>
+      <div><span>украшений</span><b id="c-count">0</b></div>
+      <div><span>на сумму</span><b id="c-score">0</b></div>
+    </div>
+    <p class="best" id="c-best"></p>
+    <div class="btns">
+      <button id="btn-again" type="button">Ещё раз</button>
+      <button id="btn-share" type="button" hidden>Поделиться</button>
+    </div>
+  </div>
+</div>
+
+<script src="src/core.js"></script>
+<script src="src/girl.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

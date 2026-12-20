@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#f7efe6}canvas{display:block}</style>
+<canvas id="c" width="1200" height="420"></canvas>
+<script src="../src/girl.js"></script>
+<script>
+const ctx = document.getElementById('c').getContext('2d');
+// BG
+ctx.fillStyle = '#f7efe6'; ctx.fillRect(0,0,1200,420);
+// test positions: 6 run phases + 2 idle
+const N = 6;
+for (let i = 0; i < N; i++) {
+  const rig = GirlDraw.createRig();
+  const runT = i * (1 / GirlDraw.RUN_HZ) / N;  // пики/середины цикла
+  // прогреем пружину 1.5 сек, чтобы jy был в установившемся колебании
+  for (let k = 0; k < 60; k++) GirlDraw.updateRig(rig, 1/60, true, runT + k/60, 240);
+  GirlDraw.drawGirl(ctx, 100 + i * 170, 400, 1.6, { moving: true, runT, time: 1, vx: 240, rig });
+  ctx.fillStyle = '#555'; ctx.font = '13px sans-serif';
+  ctx.fillText('run ' + i + '  jy=' + rig.jy.toFixed(1), 58 + i * 170, 20);
+}
+// idle at x=1130
+const rig = GirlDraw.createRig();
+GirlDraw.drawGirl(ctx, 1130, 400, 1.6, { moving: false, runT: 0, time: 0.5, vx: 0, rig });
+</script>
