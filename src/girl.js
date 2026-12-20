@@ -23,7 +23,7 @@
   };
 
   var RUN_HZ = 1.55;          // цикл шагов в секунду (полный цикл = два шага)
-  var A_BOB = 3.8;            // вертикальное покачивание корпуса, px
+  var A_BOB = 4.4;            // вертикальное покачивание корпуса, px
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function smooth(a) { a = clamp(a, 0, 1); return a * a * (3 - 2 * a); }
@@ -119,7 +119,7 @@
     var s1 = Math.sin(p);
     var breathe = Math.sin(time * 1.9);
     var bob = moving ? Math.abs(s1) * A_BOB : breathe * 0.8;
-    var lean = clamp(vx / 2100, -0.13, 0.13);
+    var lean = clamp(vx / 780, -0.20, 0.20);
     var idleSway = Math.sin(time * 0.95) * 0.014 * idle;
 
     shadow(ctx, x, y, s, 1 + 0.08 * mv);
@@ -127,10 +127,10 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.rotate(lean * 0.5 + idleSway);
+    ctx.rotate(lean + idleSway);
 
     var jy = rig.jy;
-    var hsway = Math.sin(p * 0.5) * 4.2 * mv + rig.sway * 4.5 + Math.sin(time * 1.4) * 1.6 * idle;
+    var hsway = Math.sin(p * 0.5) * 4.6 * mv + rig.sway * 7.5 + Math.sin(time * 1.4) * 1.6 * idle;
 
     // лёгкий перенос веса в покое + скрутка корпуса в беге
     var shift = Math.sin(time * 1.15) * 1.15 * idle;
@@ -199,10 +199,10 @@
       var wide = idle * 2.2;                                  // в покое ноги шире
       var hipX = side * 6.0 + hipOffx;
       var hipJY = hipY + 1.4;
-      var kneeX = side * (7.2 + lift * 1.6 + wide * 0.35) + hipOffx * 0.55;
-      var kneeY = -41.6 - bob * 0.30 - lift * 8.6;
-      var ankX = side * (8.2 - lift * 1.4 + wide) + hipOffx * 0.2;
-      var ankY = -7.4 - lift * 23.0 - (1 - lift) * bob * 0.10;
+      var kneeX = side * (7.2 + lift * 3.4 + wide * 0.35) + hipOffx * 0.55;
+      var kneeY = -41.6 - bob * 0.30 - lift * 12.5;
+      var ankX = side * (8.2 - lift * 2.6 + wide) + hipOffx * 0.2;
+      var ankY = -7.4 - lift * 30.0 - (1 - lift) * bob * 0.10;
       // контур, потом брюки: бедро и зауженная голень
       capsule(ctx, hipX, hipJY, kneeX, kneeY, 15.0, P.line);
       capsule(ctx, kneeX, kneeY, ankX, ankY, 10.6, P.line);
@@ -404,10 +404,10 @@
       if (moving) {
         var fwd = smooth(Math.max(0, u));
         var back = smooth(Math.max(0, -u));
-        elX = shX + side * (3.0 + back * 1.2 - fwd * 0.3);
-        elY = -96.0 - bob + back * 1.4 - fwd * 1.2;
-        wrX = shX + side * (1.4 + back * 2.8 - fwd * 0.1);
-        wrY = -86.4 - bob + back * 4.4 - fwd * 16.2;
+        elX = shX + side * (3.0 + back * 1.6 - fwd * 1.0);
+        elY = -96.0 - bob + back * 2.2 - fwd * 2.8;
+        wrX = shX + side * (1.4 + back * 3.4 - fwd * 0.4);
+        wrY = -86.4 - bob + back * 7.4 - fwd * 22.0;
       } else if (side === 1) {
         // покой (как на фото): правая рука поднята, кисть у плеча
         elX = shX + 5.0;
@@ -446,8 +446,8 @@
       ctx.arc(wrX, wrY - 1.4, 3.1, 0, Math.PI * 2);
       ctx.fill();
     }
-    var swingL = moving ? -s1 * 0.95 : 0;
-    var swingR = moving ? s1 * 0.95 : 0;
+    var swingL = moving ? -s1 : 0;
+    var swingR = moving ? s1 : 0;
     drawArm(-1, swingL);
     drawArm(1, swingR);
 

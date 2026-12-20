@@ -7,7 +7,7 @@
 | Репозиторий | `woody07102003-spec/bogdan` (public) |
 | Хостинг | GitHub Pages, workflow `.github/workflows/pages.yml` (`build_type=workflow`) |
 | Ветка | `main`, статика в корне, `.nojekyll` есть |
-| Кеш | `sw.js` версия `bogdan-v7`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
+| Кеш | `sw.js` версия `bogdan-v8`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
 
 ## Как выкатить изменение
 
@@ -40,3 +40,4 @@ Safari → `https://woody07102003-spec.github.io/bogdan/` → «Поделить
   `node tools/web_check.mjs` — 30/30 (добавлены проверки «мир больше экрана», «камера едет за девушкой»).
 - 2026-12-20 (P0, ночной неон): `node tools/test_core.js` — 58/58; `node tools/web_check.mjs` — 30/30;
   добавлен `src/audio.js` (в PRECACHE).
+- 2026-12-20 (P0-ост: цветовой код, Богдан без каймы-блума, бег девушки, угроза/HUD/старт): test_core 58/58, web_check 30/30.

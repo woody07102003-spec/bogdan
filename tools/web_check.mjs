@@ -92,10 +92,15 @@ const gesture = await page.evaluate(async () => {
   ev('pointermove', 200, 700);
   await new Promise((r) => setTimeout(r, 400));
   const s2 = window.__state();
-  ev('pointerup', 200, 700);
+  return { s0, s1, s2, jy };
+});
+// 02-run снимаем В ДВИЖЕНИИ (джойстик активен, девушка бежит), до pointerup
+await page.screenshot({ path: path.join(OUT, '02-run.png') });
+const gestureEnd = await page.evaluate(async () => {
+  const c = document.getElementById('game');
+  c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 200, clientY: 700, pointerId: 7, pointerType: 'touch' }));
   await new Promise((r) => setTimeout(r, 420));
-  const s3 = window.__state();
-  return { s0, s1, s2, s3, jy };
+  return window.__state();
 });
 ok('start button starts the run', gesture.s0.mode === 'run' && gesture.s0.startShown === false, gesture.s0.mode);
 ok('joystick drag moves the girl', Math.hypot(gesture.s1.girl.x - gesture.s0.girl.x, gesture.s1.girl.y - gesture.s0.girl.y) > 40,
@@ -108,8 +113,8 @@ ok('camera scrolls after the girl', gesture.s1.cam.x !== gesture.s0.cam.x || ges
 ok('bust jiggle spring is alive', gesture.jy.some((v) => Math.abs(v) > 0.8), gesture.jy.map((v) => v.toFixed(2)).join(','));
 ok('chaser starts moving after grace', Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y) > 20,
   Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y).toFixed(1));
-ok('pointerup stops the girl input', gesture.s3.girl.moving === 0 || gesture.s3.mode === 'caught');
-await page.screenshot({ path: path.join(OUT, '02-run.png') });
+ok('pointerup stops the girl input', gestureEnd.girl.moving === 0 || gestureEnd.mode === 'caught',
+  JSON.stringify({ moving: gestureEnd.girl.moving, mode: gestureEnd.mode }));
 
 // 3. сбор украшения + комбо подряд (телепорт на предмет)
 const collect = await page.evaluate(async () => {
@@ -211,7 +216,7 @@ ok('caught card shows stats', /\d:\d\d/.test(caught.time) && caught.count !== ''
   ok('card numbers settled to real stats', caught.time === expTime && caught.count === String(caught.simCount) && caught.score === String(caught.simScore),
     JSON.stringify({ shown: [caught.time, caught.count, caught.score], real: [expTime, caught.simCount, caught.simScore] }));
 }
-ok('new record badge is shown', caught.best.includes('Новый рекорд!'), caught.best);
+ok('record badge is shown (первый забег или новый рекорд)', /Новый рекорд!|Первый забег!/.test(caught.best), caught.best);
 ok('share button is available', caught.shareHidden === false);
 await page.screenshot({ path: path.join(OUT, '03-caught.png') });
 

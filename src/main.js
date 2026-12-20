@@ -34,14 +34,15 @@
   var cam = { x: 0, y: 0 };   // левый верхний угол видимой области (камера ходит за девушкой)
   var safe = { top: 0, bottom: 0 };
 
-  var GIRL_S = 1.02;         // масштаб спрайта девушки (~151 px)
-  var BOGDAN_H = 150;        // высота фотки Богдана на экране (под ночную сцену, чуть меньше)
+  var GIRL_S = 1.1;          // масштаб спрайта девушки (~163 px); Богдан ~205 px (не больше 1.35×)
+  var BOGDAN_H = 128;        // высота фотки Богдана на экране (стикер ~205 px в полный рост)
   var HEAD_PAD = 158;        // место над ногами девушки (чтобы голова не лезла под HUD)
 
   var sim = null;
   var rig = G.createRig();
   var particles = [], popups = [];
   var shake = 0, stopT = 0;
+  var dustT = 0, thumpT = 0;
 
   var photo = new Image();
   var spriteReady = false;
@@ -348,112 +349,96 @@
     }
   }
 
-  // ---------- препятствия: ночной неон (светлое пятно + тёмный объём + светящийся обод) ----------
+  // ---------- препятствия: матовые тёмные объекты с тонким тёплым кантом (свет = только украшения) ----------
   function drawObstacles(t) {
     var obs = sim.obstacles;
     for (var i = 0; i < obs.length; i++) {
       var o = obs[i];
       var isBed = o.kind === 'bed';
 
-      // световое пятно на земле
-      var pool = ctx.createRadialGradient(o.x, o.y, o.r * 0.35, o.x, o.y, o.r * 1.8);
-      pool.addColorStop(0, isBed ? 'rgba(60, 220, 150, 0.20)' : 'rgba(170, 90, 255, 0.20)');
-      pool.addColorStop(0.55, isBed ? 'rgba(60, 220, 150, 0.07)' : 'rgba(170, 90, 255, 0.08)');
-      pool.addColorStop(1, 'rgba(0,0,0,0)');
+      // слабое тёплое пятно + контактная тень (без цветного неона)
+      var pool = ctx.createRadialGradient(o.x, o.y, o.r * 0.35, o.x, o.y, o.r * 1.5);
+      pool.addColorStop(0, 'rgba(255, 210, 150, 0.06)');
+      pool.addColorStop(1, 'rgba(255, 210, 150, 0)');
       ctx.fillStyle = pool;
-      ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 1.8, 0, 6.2832); ctx.fill();
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 1.5, 0, 6.2832); ctx.fill();
 
-      // контактная тень
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.beginPath();
       ctx.ellipse(o.x + 3, o.y + 6, o.r * 1.0, o.r * 0.9, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // единый предупреждающий кант: тёплый, тонкий, без блума
+      var RIM = 'rgba(255, 205, 140, 0.5)';
+
       if (isBed) {
-        // клумба-куст: тёмная зелень с бирюзовым неоновым ободом
+        // клумба-куст: матовая тёмная зелень
         var bodyG = ctx.createRadialGradient(o.x - o.r * 0.35, o.y - o.r * 0.4, 2, o.x, o.y, o.r);
-        bodyG.addColorStop(0, '#1a4a41');
-        bodyG.addColorStop(0.55, '#0f2e2c');
-        bodyG.addColorStop(1, '#07181a');
+        bodyG.addColorStop(0, '#22332f');
+        bodyG.addColorStop(0.55, '#132120');
+        bodyG.addColorStop(1, '#081113');
         ctx.fillStyle = bodyG;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.2832); ctx.fill();
 
-        // листва-комки
         for (var lv = 0; lv < 5; lv++) {
           var la = lv * 1.2566 + i * 0.7 + 0.3;
           var lr = o.r * (0.42 + 0.1 * Math.sin(lv * 2.3 + i));
           var bx = o.x + Math.cos(la) * (o.r - 15), by = o.y + Math.sin(la) * (o.r - 15);
-          ctx.fillStyle = 'rgba(28, 82, 66, 0.85)';
+          ctx.fillStyle = 'rgba(38, 62, 54, 0.9)';
           ctx.beginPath(); ctx.ellipse(bx, by, lr * 0.62, lr * 0.46, la, 0, 6.2832); ctx.fill();
         }
+        // блик сверху-слева
+        ctx.strokeStyle = 'rgba(190, 220, 255, 0.16)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 5, Math.PI * 1.05, Math.PI * 1.48); ctx.stroke();
+        // тёплый кант
+        ctx.strokeStyle = RIM;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 1.0, 0, 6.2832); ctx.stroke();
 
-        // неоновый обод
-        ctx.save();
-        ctx.shadowColor = 'rgba(34, 230, 255, 0.9)';
-        ctx.shadowBlur = 12;
-        ctx.strokeStyle = 'rgba(130, 240, 255, 0.92)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 1.6, 0, 6.2832); ctx.stroke();
-        ctx.restore();
-
-        // цветы — светящиеся огоньки
-        var cols = ['#ff7eb6', '#ffd166', '#9fe8ff', '#ff7eb6', '#ffd166'];
+        // блёклые цветы (не светятся)
+        var cols = ['#d98fa8', '#d9c48a', '#9cc4d2', '#d98fa8', '#d9c48a'];
         for (var k = 0; k < 5; k++) {
           var fk = k * 1.2566 + i * 0.7 + 0.35;
           var rr2 = o.r * 0.5;
           var fx = o.x + Math.cos(fk) * rr2, fy = o.y + Math.sin(fk) * rr2;
-          var fr = 2.6 + ((k + i) % 3) * 0.6;
-          ctx.save();
-          ctx.shadowColor = cols[(k + i) % cols.length];
-          ctx.shadowBlur = 8;
+          var fr = 2.2 + ((k + i) % 3) * 0.5;
           ctx.fillStyle = cols[(k + i) % cols.length];
           ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 6.2832); ctx.fill();
-          ctx.restore();
-          ctx.fillStyle = 'rgba(255, 250, 230, 0.85)';
-          ctx.beginPath(); ctx.arc(fx - fr * 0.25, fy - fr * 0.25, fr * 0.36, 0, 6.2832); ctx.fill();
+          ctx.fillStyle = 'rgba(240, 230, 200, 0.7)';
+          ctx.beginPath(); ctx.arc(fx - fr * 0.2, fy - fr * 0.2, fr * 0.35, 0, 6.2832); ctx.fill();
         }
       } else {
-        // тумба: тёмный камень с малиновым неоновым ободом и янтарной сердцевиной
+        // тумба: матовый тёмный камень
         var cg2 = ctx.createRadialGradient(o.x - o.r * 0.34, o.y - o.r * 0.38, 2, o.x, o.y, o.r);
-        cg2.addColorStop(0, '#33406e');
-        cg2.addColorStop(0.55, '#1a2342');
-        cg2.addColorStop(1, '#0b1024');
+        cg2.addColorStop(0, '#3a425c');
+        cg2.addColorStop(0.55, '#1d2439');
+        cg2.addColorStop(1, '#0d1224');
         ctx.fillStyle = cg2;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.2832); ctx.fill();
 
-        // внутренний круг
         var cg = ctx.createRadialGradient(o.x - o.r * 0.25, o.y - o.r * 0.28, 1, o.x, o.y, o.r * 0.62);
-        cg.addColorStop(0, '#3b4a80');
-        cg.addColorStop(1, '#121a36');
+        cg.addColorStop(0, '#39425f');
+        cg.addColorStop(1, '#151b30');
         ctx.fillStyle = cg;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.62, 0, 6.2832); ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 200, 120, 0.35)';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(255, 205, 140, 0.22)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.62, 0, 6.2832); ctx.stroke();
 
         // блик сверху-слева
-        ctx.strokeStyle = 'rgba(190, 225, 255, 0.5)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(200, 225, 255, 0.32)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 5.5, Math.PI * 1.05, Math.PI * 1.48); ctx.stroke();
 
-        // неоновый обод
-        ctx.save();
-        ctx.shadowColor = 'rgba(255, 46, 126, 0.95)';
-        ctx.shadowBlur = 14;
-        ctx.strokeStyle = 'rgba(255, 110, 165, 0.95)';
-        ctx.lineWidth = 2.8;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 1.8, 0, 6.2832); ctx.stroke();
-        ctx.restore();
+        // тёплый кант
+        ctx.strokeStyle = RIM;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 1.0, 0, 6.2832); ctx.stroke();
 
-        // янтарная сердцевина
-        ctx.save();
-        ctx.shadowColor = 'rgba(255, 194, 74, 0.95)';
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = '#ffc24a';
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.16, 0, 6.2832); ctx.fill();
-        ctx.restore();
-        ctx.fillStyle = 'rgba(255, 245, 220, 0.9)';
-        ctx.beginPath(); ctx.arc(o.x - o.r * 0.04, o.y - o.r * 0.05, o.r * 0.06, 0, 6.2832); ctx.fill();
+        // тусклая сердцевина
+        ctx.fillStyle = 'rgba(255, 205, 140, 0.55)';
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.13, 0, 6.2832); ctx.fill();
       }
     }
   }
@@ -465,14 +450,13 @@
     ctx.save();
     ctx.translate(x, y);
 
-    // мягкое сияние (цвет по виду украшения)
-    var gcol = it.kind === 'diamond' ? '140, 230, 255' : (it.kind === 'crown' ? '255, 200, 90' : '255, 214, 130');
-    var gl = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
-    gl.addColorStop(0, 'rgba(' + gcol + ', 0.65)');
-    gl.addColorStop(0.5, 'rgba(' + gcol + ', 0.22)');
-    gl.addColorStop(1, 'rgba(' + gcol + ', 0)');
+    // мягкое золотое сияние (светятся только украшения; радиус ≤16 px)
+    var gl = ctx.createRadialGradient(0, 0, 2, 0, 0, 16);
+    gl.addColorStop(0, 'rgba(255, 214, 130, 0.5)');
+    gl.addColorStop(0.55, 'rgba(255, 214, 130, 0.16)');
+    gl.addColorStop(1, 'rgba(255, 214, 130, 0)');
     ctx.fillStyle = gl;
-    ctx.beginPath(); ctx.arc(0, 0, 28, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, 6.2832); ctx.fill();
 
     // тень-подложка
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
@@ -637,11 +621,14 @@
   // ---------- Богдан (фотка-вырезка + дорисованные ноги): бег-подпрыгивание, ускоряется вблизи ----------
   var bog = { phase: 0, close: 0 };
   var bubbleInfo = null;
-  var BOGDAN_LEGS = 92;                  // дорисованные ноги ниже вырезки (брюки + ботинки)
+  var BOGDAN_LEGS = 85;                  // дорисованные ноги ниже вырезки (брюки + ботинки)
   var BOGDAN_TOTAL = BOGDAN_H + BOGDAN_LEGS;
 
   // ноги: тёмные брюки (продолжение штанин с фото) + ботинки; в беге по очереди поднимают колено
   function drawBogdanLegs(ph, moving, outline) {
+    var LG = 92, k = BOGDAN_LEGS / LG;         // геометрия ног нарисована под 92 px, масштабируем под BOGDAN_LEGS
+    ctx.save();
+    ctx.scale(k, k);
     // Палитра тёплая тёмная (не сине-серая); у среза фото — почти чёрный, как штанины на фото.
     var C_PANT_HI = '#4d3c2f', C_PANT_SH = '#030202';
     var C_BOOT = '#15100d', C_BOOT_HI = '#5e4a39', C_SOLE = '#6e5843', C_CUFF = '#2b211a';
@@ -652,7 +639,7 @@
       // Срез фото (y=-92) приходится на бёдра: продолжаем штанины фото (центры ±19.5, полуширина ~10.8),
       // ниже колени сходятся к щиколоткам — симметрично относительно CX.
       var hipX = CX + side * 19.5;
-      var hipY = -BOGDAN_LEGS - 2.0;            // верх уходит под фото — стык не виден
+      var hipY = -LG - 2.0;                     // верх уходит под фото — стык не виден
       var hipW = 10.8;
       var kneeX = CX + side * (17.3 + lift * 3.2);
       var kneeY = -53.0 - lift * 17.0;
@@ -694,8 +681,8 @@
         ctx.save();
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        ctx.strokeStyle = '#f7f3ff';
-        ctx.lineWidth = 5.8;
+        ctx.strokeStyle = '#eceae6';
+        ctx.lineWidth = 3.0;
         pantPath();
         ctx.stroke();
         ctx.save();
@@ -710,7 +697,7 @@
       }
 
       // Штанина: широкая у бедра, сужается через колено к щиколотке.
-      var pg = ctx.createLinearGradient(0, -BOGDAN_LEGS, 0, -10);
+      var pg = ctx.createLinearGradient(0, -LG, 0, -10);
       pg.addColorStop(0, '#030303');
       pg.addColorStop(0.18, '#0b0908');
       pg.addColorStop(0.55, '#1c1613');
@@ -808,6 +795,7 @@
     }
     leg(-1, Math.sin(ph));
     leg(1, -Math.sin(ph));
+    ctx.restore();
   }
 
   function drawBogdan(t, moved) {
@@ -820,12 +808,16 @@
     var wob = moved ? Math.sin(ph) * (0.026 + 0.016 * close) : Math.sin(t * 2.6) * 0.012;
     var sq = moved ? Math.sin(ph * 2) * (0.026 + 0.014 * close) : 0;
 
-    // тень в два слоя (в прыжке чуть сжимается)
+    // лёгкий наклон корпуса к девушке (≈5°) — поза «настигает», а не позирует
+    var leanK = Math.max(-1, Math.min(1, (sim.girl.x - c.x) / 220));
+    wob += leanK * 0.085;
+
+    // тень в два слоя (в прыжке чуть сжимается); сдвигается в сторону наклона
     var shK = 1 - hop / 36;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath(); ctx.ellipse(c.x + 2, c.y + 4, 30 * shK, 9 * shK, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x + 2 - leanK * 6, c.y + 4, 30 * shK, 9 * shK, 0, 0, 6.2832); ctx.fill();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.beginPath(); ctx.ellipse(c.x + 1, c.y + 4, 17 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x + 1 - leanK * 4, c.y + 4, 17 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
 
     ctx.save();
     ctx.translate(c.x, c.y + 6 - hop);
@@ -833,24 +825,16 @@
     ctx.scale(1 + sq, 1 - sq);
     if (spriteReady) {
       var oy = -hgt - BOGDAN_LEGS;
-      drawBogdanLegs(ph, moved, true);     // белая кайма стикера и вокруг ног (под фото-силуэтом)
-      // стикер: неоновый ореол + белая кайма по альфа-силуэту (фото не меняется)
+      drawBogdanLegs(ph, moved, true);     // тонкий светлый кант и вокруг ног (под фото-силуэтом)
+      // тонкая светлая кайма по альфа-силуэту: офсетная дилатация (без масштаба — щели не заливаются)
       if (silhWhite) {
-        var pad = 2.8, glowPad = pad + 2.0;
-        ctx.save();
-        ctx.translate(0, oy + hgt / 2);
-        if (silhGlow) {
-          ctx.save();
-          ctx.globalAlpha = 0.42;
-          ctx.scale(1 + 2 * glowPad / w, 1 + 2 * glowPad / hgt);
-          ctx.drawImage(silhGlow, -w / 2, -hgt / 2, w, hgt);
-          ctx.restore();
+        var dd = 1.3;
+        var offs = [[0, 0], [dd, 0], [-dd, 0], [0, dd], [0, -dd], [dd, dd], [dd, -dd], [-dd, dd], [-dd, -dd]];
+        for (var kk = 0; kk < offs.length; kk++) {
+          ctx.drawImage(silhWhite, -w / 2 + offs[kk][0], oy + offs[kk][1], w, hgt);
         }
-        ctx.scale(1 + 2 * pad / w, 1 + 2 * pad / hgt);
-        ctx.drawImage(silhWhite, -w / 2, -hgt / 2, w, hgt);
-        ctx.restore();
       }
-      drawBogdanLegs(ph, moved);          // ноги поверх нижней каймы стикера — без белой полосы-«обрыва»
+      drawBogdanLegs(ph, moved);          // ноги поверх нижней каймы — без белой полосы-«обрыва»
       ctx.drawImage(photo, -w / 2, oy, w, hgt);
     } else {
       drawBogdanLegs(ph, moved);
@@ -1012,28 +996,63 @@
   function drawJoystick() {
     if (!joy.active) return;
     ctx.save();
-    ctx.strokeStyle = 'rgba(120, 230, 255, 0.30)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(235, 240, 255, 0.35)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(joy.bx, joy.by, JOY_R, 0, 6.2832); ctx.stroke();
-    ctx.fillStyle = 'rgba(120, 230, 255, 0.06)';
+    ctx.fillStyle = 'rgba(235, 240, 255, 0.05)';
     ctx.beginPath(); ctx.arc(joy.bx, joy.by, JOY_R, 0, 6.2832); ctx.fill();
-    // линия-пружинка от базы к пальцу
-    ctx.strokeStyle = 'rgba(255, 46, 126, 0.45)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(235, 240, 255, 0.22)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(joy.bx, joy.by); ctx.lineTo(joy.kx, joy.ky); ctx.stroke();
-    ctx.save();
-    ctx.shadowColor = 'rgba(255, 46, 126, 0.8)';
-    ctx.shadowBlur = 12;
     var kg = ctx.createRadialGradient(joy.kx - 5, joy.ky - 5, 2, joy.kx, joy.ky, 22);
-    kg.addColorStop(0, 'rgba(255,255,255,0.98)');
-    kg.addColorStop(1, 'rgba(255, 226, 240, 0.85)');
+    kg.addColorStop(0, 'rgba(255,255,255,0.95)');
+    kg.addColorStop(1, 'rgba(214, 220, 240, 0.85)');
     ctx.fillStyle = kg;
     ctx.beginPath(); ctx.arc(joy.kx, joy.ky, 22, 0, 6.2832); ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(255, 46, 126, 0.7)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(235, 240, 255, 0.6)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(joy.kx, joy.ky, 22, 0, 6.2832); ctx.stroke();
     ctx.restore();
+  }
+
+  // угроза: пульс виньетки при близости + маячок у края экрана, если Богдан вне кадра
+  function drawThreat(gt) {
+    if (sim.state !== 'run') return;
+    var g = sim.girl, ch = sim.chaser;
+    var d = Math.hypot(ch.x - g.x, ch.y - g.y);
+    var closeK = Math.max(0, Math.min(1, 1 - (d - 130) / 200));
+    var sx = ch.x - cam.x, sy = ch.y - cam.y - BOGDAN_TOTAL * 0.5;
+    var inView = sx > 26 && sx < W - 26 && sy > 26 && sy < H - 26;
+    if (closeK > 0.02) {
+      var pulse = 0.55 + 0.45 * Math.sin(gt * (4 + 6 * closeK));
+      var a = 0.36 * closeK * pulse;
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.30, W / 2, H / 2, Math.max(W, H) * 0.62);
+      vg.addColorStop(0, 'rgba(255, 30, 70, 0)');
+      vg.addColorStop(1, 'rgba(255, 30, 70, ' + a.toFixed(3) + ')');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (!inView) {
+      var cx0 = g.x - cam.x, cy0 = g.y - cam.y - 80;
+      var dx = sx - cx0, dy = sy - cy0;
+      var tx = dx === 0 ? 1e9 : ((dx > 0 ? W - 36 : 36) - cx0) / dx;
+      var ty = dy === 0 ? 1e9 : ((dy > 0 ? H - 36 : 36) - cy0) / dy;
+      var t = Math.min(tx, ty);
+      var ax = cx0 + dx * t, ay = cy0 + dy * t;
+      var ang = Math.atan2(dy, dx);
+      var p2 = 0.55 + 0.45 * Math.sin(gt * 7);
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.globalAlpha = p2;
+      ctx.fillStyle = '#ff4468';
+      ctx.shadowColor = 'rgba(255, 60, 100, 0.9)';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(15, 0); ctx.lineTo(-9, -10); ctx.lineTo(-4, 0); ctx.lineTo(-9, 10);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
   }
 
   // ---------- HUD ----------
@@ -1094,6 +1113,26 @@
       bog.close += (closeK - bog.close) * Math.min(1, dt * 6);
       var spK = Math.min(1, Core.chaserSpeed(sim) / K.CHASER_CAP);
       if (sim.time > K.CHASER_GRACE) bog.phase += dt * (8.5 + 4.0 * spK + 5.5 * closeK);
+      // пыль из-под ног при беге
+      if (sim.girl.moving) {
+        dustT -= dt;
+        if (dustT <= 0) {
+          dustT = 0.09;
+          particles.push({
+            x: sim.girl.x + (Math.random() - 0.5) * 16, y: sim.girl.y - 3,
+            vx: -sim.girl.vx * 0.10 + (Math.random() - 0.5) * 18,
+            vy: -10 - Math.random() * 16,
+            r: 1.6 + Math.random() * 2.0,
+            life: 0.32, max: 0.32,
+            col: 'rgba(170, 190, 235, 0.45)', star: false
+          });
+        }
+      }
+      // сердцебиение при близости (учащается при сближении)
+      if (gdist < 320) {
+        thumpT -= dt * (gdist < 170 ? 1.8 : 1.0);
+        if (thumpT <= 0) { thumpT = 0.8; if (window.Snd) Snd.thump(); }
+      } else { thumpT = 0.1; }
       // события сима → эффекты
       while (sim.events.length) {
         var ev = sim.events.shift();
@@ -1153,7 +1192,15 @@
 
     // актёры: кто ниже по y — тот ближе к камере
     var actors = [];
-    if (sim.state !== 'ready') {
+    if (sim.state === 'ready') {
+      // на старте Богдан стоит рядом — шутка читается до тапа
+      actors.push({ y: sim.girl.y + 150, draw: function () {
+        var ocx = sim.chaser.x, ocy = sim.chaser.y;
+        sim.chaser.x = sim.girl.x + 112; sim.chaser.y = sim.girl.y + 150;
+        drawBogdan(gt, false);
+        sim.chaser.x = ocx; sim.chaser.y = ocy;
+      } });
+    } else {
       actors.push({ y: sim.chaser.y, draw: function () {
         drawBogdan(gt, sim.state === 'run' && sim.time > K.CHASER_GRACE);
       } });
@@ -1180,6 +1227,7 @@
     drawFx();
     ctx.restore();
     drawJoystick();
+    drawThreat(gt);
 
     updateHud();
   }
@@ -1216,7 +1264,8 @@
     if (!el) return;
     var bt = readNum(BEST_KEY), bs = readNum(BEST_SCORE_KEY);
     if (bt > 0) {
-      el.textContent = 'Личный рекорд: ' + fmtTime(bt) + (bs > 0 ? ' · ' + Math.round(bs) + ' очков' : '');
+      el.textContent = 'Личный рекорд: ' + (bs > 0 ? Math.round(bs) + ' очков' : fmtTime(bt)) +
+        (bs > 0 && bt > 0 ? ' · ' + fmtTime(bt) : '');
       el.hidden = false;
     } else {
       el.hidden = true;
@@ -1256,25 +1305,31 @@
     var t = sim.caughtAt;
     var prevBest = readNum(BEST_KEY);
     var prevScore = readNum(BEST_SCORE_KEY);
-    var isRecord = t > prevBest;
-    var isScoreRecord = sim.score > prevScore && sim.score > 0;
-    if (isRecord) writeNum(BEST_KEY, t);
-    if (isScoreRecord) writeNum(BEST_SCORE_KEY, sim.score);
+    var firstRun = prevBest === 0 && prevScore === 0;
+    var isRecord = !firstRun && t > prevBest;
+    var isScoreRecord = !firstRun && sim.score > prevScore && sim.score > 0;
+    if (firstRun || isRecord) writeNum(BEST_KEY, t);
+    if (firstRun || isScoreRecord) writeNum(BEST_SCORE_KEY, sim.score);
 
     animateValue(elCTime, t, fmtTime, 320);
     animateValue(elCCount, sim.count, function (v) { return String(Math.round(v)); }, 320);
     animateValue(elCScore, sim.score, function (v) { return String(Math.round(v)); }, 320);
 
-    if (isRecord) {
+    if (firstRun) {
+      elCBest.innerHTML = '<span class="badge">Первый забег!</span>';
+    } else if (isRecord || isScoreRecord) {
       if (window.Snd) Snd.record();
       elCBest.innerHTML = '<span class="badge">Новый рекорд!</span>' +
-        (prevBest > 0 ? '<span class="prev">было ' + fmtTime(prevBest) + '</span>' : '');
+        (prevScore > 0 ? '<span class="prev">было ' + Math.round(prevScore) + ' оч.</span>' : '');
     } else {
-      elCBest.textContent = 'Рекорд: ' + fmtTime(prevBest > 0 ? prevBest : t);
+      elCBest.textContent = prevScore > 0
+        ? 'Рекорд: ' + Math.round(prevScore) + ' очков · ' + fmtTime(prevBest > 0 ? prevBest : t)
+        : 'Рекорд: ' + fmtTime(prevBest > 0 ? prevBest : t);
     }
     var sub = [];
-    if (isScoreRecord) sub.push('Новый рекорд по очкам: ' + sim.score);
-    else if (prevScore > 0) sub.push('Рекорд по очкам: ' + Math.round(prevScore));
+    if (firstRun) sub.push('рекорд: ' + fmtTime(t) + ' · ' + sim.score + ' очков');
+    else if (isScoreRecord) sub.push('очки: ' + sim.score);
+    else if (prevScore > 0) sub.push('лучший счёт: ' + Math.round(prevScore));
     if (sim.comboBest >= 2) sub.push('лучшее комбо ×' + sim.comboBest);
     elCBestSub.textContent = sub.join(' · ');
 
@@ -1334,9 +1389,12 @@
   var elMute = document.getElementById('mute');
   if (elMute && window.Snd) {
     elMute.classList.toggle('off', Snd.isMuted());
+    elMute.textContent = Snd.isMuted() ? '×' : '♪';
     elMute.addEventListener('click', function () {
       Snd.unlock();
-      elMute.classList.toggle('off', Snd.toggleMute());
+      var mm = Snd.toggleMute();
+      elMute.classList.toggle('off', mm);
+      elMute.textContent = mm ? '×' : '♪';
     });
   }
   btnStart.addEventListener('click', startGame);
