@@ -13,13 +13,13 @@
     skin: '#f2c8a6', skinSh: '#dda985', skinDk: '#c48f6b',
     blush: 'rgba(226, 110, 122, 0.22)',
     hair: '#5a3824', hairHi: '#7d5236', hairLt: '#a06e48',
-    line: 'rgba(140, 150, 182, 0.55)',
-    white: '#ffffff', whiteSh: '#e2e4ee', whiteDk: '#cdd1e0',
-    pants: '#fbfcff', pantsSh: '#c9cee2',
+    line: 'rgba(18, 12, 34, 0.9)',
+    white: '#ffffff', whiteSh: '#d6dcf6', whiteDk: '#b3bce4',
+    pants: '#f7f9ff', pantsSh: '#b9c2e8',
     shoe: '#cda27d', shoeSh: '#a67c5b', shoeDk: '#6f5038',
     lips: '#c17a7c', lipsHi: 'rgba(255, 224, 218, 0.65)',
     brow: '#3a2418', eye: '#3b2415',
-    shadow: 'rgba(90, 60, 40, 0.16)'
+    shadow: 'rgba(0, 0, 0, 0.45)'
   };
 
   var RUN_HZ = 1.55;          // цикл шагов в секунду (полный цикл = два шага)
@@ -84,10 +84,18 @@
   function shadow(ctx, x, y, s, spread) {
     var k = spread || 1;
     ctx.save();
+    // неоновый ореол от фонарей под ногами
+    var gl = ctx.createRadialGradient(x, y + 2 * s, 2, x, y + 2 * s, 30 * s);
+    gl.addColorStop(0, 'rgba(120, 230, 255, 0.20)');
+    gl.addColorStop(0.6, 'rgba(120, 230, 255, 0.07)');
+    gl.addColorStop(1, 'rgba(120, 230, 255, 0)');
+    ctx.fillStyle = gl;
+    ell(ctx, x, y + 2 * s, 30 * s * k, 14 * s, 0);
+    ctx.fill();
     ctx.fillStyle = P.shadow;
     ell(ctx, x, y + 2 * s, 21 * s * k, 7 * s, 0);
     ctx.fill();
-    ctx.fillStyle = 'rgba(70, 45, 30, 0.12)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ell(ctx, x, y + 2 * s, 12 * s * k, 4 * s, 0);
     ctx.fill();
     ctx.restore();
