@@ -45,8 +45,8 @@
   photo.onload = function () { spriteReady = true; };
   photo.src = 'assets/bogdan-photo.png';
 
-  // ---------- сцена: лепестки (детерминированно) ----------
-  var petals = [];
+  // ---------- сцена: декор поля (детерминированно) ----------
+  var petals = [], tufts = [], daisies = [];
   function lcg(seed) {
     var a = seed >>> 0;
     return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
@@ -54,12 +54,29 @@
   function buildDecor() {
     var r = lcg(20261220);
     petals = [];
-    for (var i = 0; i < 34; i++) {
+    for (var i = 0; i < 24; i++) {
       petals.push({
         fx: r(), fy: r(),
-        r: 1.6 + r() * 2.2,
+        r: 1.3 + r() * 1.9,
         rot: r() * 6.28,
-        col: r() < 0.55 ? 'rgba(226, 58, 94, 0.14)' : (r() < 0.5 ? 'rgba(240, 189, 69, 0.20)' : 'rgba(150, 190, 130, 0.24)')
+        col: r() < 0.55 ? 'rgba(226, 58, 94, 0.10)' : (r() < 0.5 ? 'rgba(240, 189, 69, 0.14)' : 'rgba(150, 190, 130, 0.20)')
+      });
+    }
+    tufts = [];
+    for (var j = 0; j < 44; j++) {
+      tufts.push({
+        fx: r(), fy: r(),
+        s: 0.75 + r() * 0.7,
+        rot: (r() - 0.5) * 0.55,
+        a: 0.16 + r() * 0.16
+      });
+    }
+    daisies = [];
+    for (var k = 0; k < 14; k++) {
+      daisies.push({
+        fx: r(), fy: r(),
+        r: 1.5 + r() * 1.1,
+        col: r() < 0.5 ? 'rgba(255,255,255,0.8)' : 'rgba(255, 209, 102, 0.7)'
       });
     }
   }
@@ -79,6 +96,7 @@
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    bgCanvas = null;                      // пересобрать фон под новый размер
     safe = readSafe();
     if (sim) {
       sim.w = W; sim.h = H; sim.safe = safe;
@@ -118,70 +136,132 @@
     ctx.restore();
   }
 
-  // ---------- фон ----------
-  function drawBackground(t) {
-    // базовая тёплая бумага
-    var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#f9f2e9');
-    g.addColorStop(0.5, '#f6ede2');
-    g.addColorStop(1, '#f1e5d7');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-
-    // плитка площади
-    ctx.save();
-    ctx.strokeStyle = 'rgba(150, 115, 85, 0.10)';
-    ctx.lineWidth = 1;
-    var tile = 74;
-    ctx.beginPath();
-    for (var x = -tile; x < W + tile; x += tile) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-    var row = 0;
-    for (var y = -tile; y < H + tile; y += tile) {
-      ctx.moveTo(0, y); ctx.lineTo(W, y);
-      row++;
+  // ---------- фон: уютный парк (лужайки, дорожки, трава, лепестки) ----------
+  var bgCanvas = null;
+  function parkPath(g, kind) {
+    g.beginPath();
+    if (kind === 'h') {
+      g.moveTo(-30, H * 0.28);
+      g.bezierCurveTo(W * 0.30, H * 0.34, W * 0.64, H * 0.52, W + 30, H * 0.60);
+    } else {
+      g.moveTo(W * 0.68, -30);
+      g.bezierCurveTo(W * 0.58, H * 0.34, W * 0.30, H * 0.62, W * 0.34, H + 30);
     }
-    ctx.stroke();
-    // ромбики в узлах «через клетку»
-    ctx.strokeStyle = 'rgba(150, 115, 85, 0.075)';
-    ctx.beginPath();
-    for (var yy = 0; yy < H + tile; yy += tile) {
-      for (var xx = ((Math.floor(yy / tile) % 2) ? tile / 2 : 0); xx < W + tile; xx += tile) {
-        ctx.moveTo(xx, yy + tile / 2 - 8);
-        ctx.lineTo(xx + 8, yy + tile / 2);
-        ctx.lineTo(xx, yy + tile / 2 + 8);
-        ctx.lineTo(xx - 8, yy + tile / 2);
-        ctx.closePath();
-      }
-    }
-    ctx.stroke();
-    ctx.restore();
+  }
+  function strokeParkPath(g, width, col) {
+    g.lineWidth = width;
+    g.strokeStyle = col;
+    g.stroke();
+  }
+  // фон статичный — рисуем один раз в offscreen и пересобираем на resize
+  function buildBackground() {
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W * DPR));
+    c.height = Math.max(1, Math.round(H * DPR));
+    var g = c.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-    // тёплый свет сверху-слева
-    var lg = ctx.createRadialGradient(W * 0.2, H * 0.12, 10, W * 0.3, H * 0.25, Math.max(W, H) * 0.9);
-    lg.addColorStop(0, 'rgba(255, 250, 238, 0.75)');
-    lg.addColorStop(1, 'rgba(255, 250, 238, 0)');
-    ctx.fillStyle = lg;
-    ctx.fillRect(0, 0, W, H);
+    // тёплая бумага-основа
+    var bgGrad = g.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#f8f1e6');
+    bgGrad.addColorStop(0.5, '#f3eadc');
+    bgGrad.addColorStop(1, '#eddfcd');
+    g.fillStyle = bgGrad;
+    g.fillRect(0, 0, W, H);
+
+    // мягкие лужайки для глубины
+    var lawn = [
+      [0.16, 0.32, 0.62, 'rgba(170, 198, 138, 0.20)'],
+      [0.88, 0.62, 0.56, 'rgba(170, 198, 138, 0.17)'],
+      [0.48, 0.94, 0.62, 'rgba(186, 204, 148, 0.16)'],
+      [0.80, 0.08, 0.46, 'rgba(255, 246, 226, 0.55)']
+    ];
+    var R = Math.max(W, H);
+    for (var li = 0; li < lawn.length; li++) {
+      var L = lawn[li];
+      var lg0 = g.createRadialGradient(L[0] * W, L[1] * H, 4, L[0] * W, L[1] * H, L[2] * R);
+      lg0.addColorStop(0, L[3]);
+      lg0.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lg0;
+      g.fillRect(0, 0, W, H);
+    }
+
+    // две пересекающиеся дорожки со «шагами» по центру
+    for (var pk = 0; pk < 2; pk++) {
+      parkPath(g, pk === 0 ? 'h' : 'v');
+      g.lineCap = 'round';
+      strokeParkPath(g, 58, 'rgba(158, 122, 88, 0.13)');
+      strokeParkPath(g, 52, 'rgba(226, 202, 172, 0.46)');
+      strokeParkPath(g, 42, 'rgba(246, 232, 212, 0.6)');
+      g.save();
+      g.setLineDash([12, 16]);
+      strokeParkPath(g, 3, 'rgba(166, 128, 92, 0.16)');
+      g.restore();
+      g.setLineDash([]);
+    }
+
+    // трава-пучки и мелкие ромашки (низкая альфа — не шумит)
+    g.save();
+    g.lineCap = 'round';
+    for (var ti = 0; ti < tufts.length; ti++) {
+      var tf = tufts[ti];
+      g.save();
+      g.translate(tf.fx * W, tf.fy * H);
+      g.rotate(tf.rot);
+      g.strokeStyle = 'rgba(126, 156, 104, ' + tf.a.toFixed(3) + ')';
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.moveTo(0, 0); g.quadraticCurveTo(-1.6 * tf.s, -4 * tf.s, -2.6 * tf.s, -6.4 * tf.s);
+      g.moveTo(0, 0); g.quadraticCurveTo(0.2 * tf.s, -4.4 * tf.s, 0.4 * tf.s, -7.4 * tf.s);
+      g.moveTo(0, 0); g.quadraticCurveTo(1.8 * tf.s, -3.8 * tf.s, 2.8 * tf.s, -6 * tf.s);
+      g.stroke();
+      g.restore();
+    }
+    for (var di = 0; di < daisies.length; di++) {
+      var df = daisies[di];
+      g.fillStyle = df.col;
+      g.beginPath();
+      g.arc(df.fx * W, df.fy * H, df.r, 0, 6.2832);
+      g.fill();
+      g.fillStyle = 'rgba(232, 165, 46, 0.65)';
+      g.beginPath();
+      g.arc(df.fx * W, df.fy * H, df.r * 0.42, 0, 6.2832);
+      g.fill();
+    }
+    g.restore();
 
     // лепестки
     for (var i = 0; i < petals.length; i++) {
       var p = petals[i];
-      ctx.save();
-      ctx.translate(p.fx * W, p.fy * H);
-      ctx.rotate(p.rot + Math.sin(t * 0.4 + i) * 0.2);
-      ctx.fillStyle = p.col;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.r * 1.5, p.r * 0.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      g.save();
+      g.translate(p.fx * W, p.fy * H);
+      g.rotate(p.rot);
+      g.fillStyle = p.col;
+      g.beginPath();
+      g.ellipse(0, 0, p.r * 1.5, p.r * 0.8, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
     }
 
+    // тёплый свет сверху-слева
+    var lg = g.createRadialGradient(W * 0.2, H * 0.12, 10, W * 0.3, H * 0.25, Math.max(W, H) * 0.9);
+    lg.addColorStop(0, 'rgba(255, 250, 238, 0.72)');
+    lg.addColorStop(1, 'rgba(255, 250, 238, 0)');
+    g.fillStyle = lg;
+    g.fillRect(0, 0, W, H);
+
     // винье́тка
-    var vg = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.85);
+    var vg = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.85);
     vg.addColorStop(0, 'rgba(120, 85, 55, 0)');
-    vg.addColorStop(1, 'rgba(120, 85, 55, 0.13)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, W, H);
+    vg.addColorStop(1, 'rgba(120, 85, 55, 0.14)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+
+    return c;
+  }
+  function drawBackground(t) {
+    if (!bgCanvas) bgCanvas = buildBackground();
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
   }
 
   // ---------- препятствия ----------
@@ -189,28 +269,52 @@
     var obs = sim.obstacles;
     for (var i = 0; i < obs.length; i++) {
       var o = obs[i];
-      // тень
-      ctx.fillStyle = 'rgba(110, 75, 45, 0.16)';
+      // мягкая тень (свет сверху-слева)
+      ctx.fillStyle = 'rgba(110, 75, 45, 0.13)';
       ctx.beginPath();
-      ctx.ellipse(o.x + 4, o.y + 7, o.r * 1.02, o.r * 0.72, 0, 0, Math.PI * 2);
+      ctx.ellipse(o.x + 4, o.y + 8, o.r * 1.08, o.r * 0.74, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(90, 60, 40, 0.10)';
+      ctx.beginPath();
+      ctx.ellipse(o.x + 2, o.y + 5, o.r * 0.9, o.r * 0.62, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (o.kind === 'bed') {
-        // клумба
-        ctx.fillStyle = '#b9c9a8';
+        // клумба: каменный бортик → земля → листва → цветы
+        var rimG = ctx.createRadialGradient(o.x - o.r * 0.35, o.y - o.r * 0.4, 2, o.x, o.y, o.r);
+        rimG.addColorStop(0, '#efe2cd');
+        rimG.addColorStop(1, '#cbb897');
+        ctx.fillStyle = rimG;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = 'rgba(150, 118, 82, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 0.8, 0, 6.2832); ctx.stroke();
+        // земля
+        ctx.fillStyle = '#b08d6b';
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 3.4, 0, 6.2832); ctx.fill();
+        // листва
         var gg = ctx.createRadialGradient(o.x - o.r * 0.3, o.y - o.r * 0.35, 2, o.x, o.y, o.r);
-        gg.addColorStop(0, '#dceacb');
-        gg.addColorStop(1, '#c3d4b1');
+        gg.addColorStop(0, '#d6e6c0');
+        gg.addColorStop(1, '#accb91');
         ctx.fillStyle = gg;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 4, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 6.2, 0, 6.2832); ctx.fill();
+        // пара листиков-теней
+        ctx.fillStyle = 'rgba(120, 156, 96, 0.35)';
+        for (var lv = 0; lv < 4; lv++) {
+          var la = lv * 1.57 + i * 0.5 + 0.4;
+          ctx.beginPath();
+          ctx.ellipse(o.x + Math.cos(la) * (o.r - 12), o.y + Math.sin(la) * (o.r - 12), 4.2, 2.2, la, 0, 6.2832);
+          ctx.fill();
+        }
         // цветочки
         var cols = ['#ffffff', '#ffd166', '#f591ae', '#ffffff', '#ffd166'];
         for (var k = 0; k < 5; k++) {
           var a = k * 1.2566 + i * 0.7;
-          var rr2 = o.r * 0.52;
+          var rr2 = o.r * 0.5;
           var fx = o.x + Math.cos(a) * rr2, fy = o.y + Math.sin(a) * rr2;
           var fr = 3 + ((k + i) % 3);
+          ctx.fillStyle = 'rgba(90, 60, 40, 0.14)';
+          ctx.beginPath(); ctx.arc(fx + 1.2, fy + 1.4, fr * 0.9, 0, 6.2832); ctx.fill();
           ctx.fillStyle = cols[(k + i) % cols.length];
           for (var p = 0; p < 5; p++) {
             var pa = p * 1.2566;
@@ -222,19 +326,30 @@
           ctx.beginPath(); ctx.arc(fx, fy, fr * 0.5, 0, 6.2832); ctx.fill();
         }
       } else {
-        // колонна/подиум
-        ctx.fillStyle = '#e2d2bf';
+        // колонна/подиум: каменный круг с фаской и золотой серединкой
+        var cg2 = ctx.createRadialGradient(o.x - o.r * 0.34, o.y - o.r * 0.38, 2, o.x, o.y, o.r);
+        cg2.addColorStop(0, '#fdf5e8');
+        cg2.addColorStop(1, '#dcc7a8');
+        ctx.fillStyle = cg2;
         ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.2832); ctx.fill();
-        ctx.strokeStyle = '#d2b071';
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 2.5, 0, 6.2832); ctx.stroke();
-        var cg = ctx.createRadialGradient(o.x - o.r * 0.32, o.y - o.r * 0.36, 2, o.x, o.y, o.r * 0.8);
-        cg.addColorStop(0, '#fff8ee');
-        cg.addColorStop(1, '#efe3d2');
+        ctx.strokeStyle = '#c9a56c';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 2.2, 0, 6.2832); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 4.6, Math.PI * 1.05, Math.PI * 1.5); ctx.stroke();
+        var cg = ctx.createRadialGradient(o.x - o.r * 0.3, o.y - o.r * 0.34, 1, o.x, o.y, o.r * 0.8);
+        cg.addColorStop(0, '#fff9ef');
+        cg.addColorStop(1, '#eadbc4');
         ctx.fillStyle = cg;
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.62, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = 'rgba(201, 165, 108, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.6, 0, 6.2832); ctx.stroke();
         ctx.fillStyle = '#d2b071';
-        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.16, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 0.17, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = '#f0d9a8';
+        ctx.beginPath(); ctx.arc(o.x - o.r * 0.04, o.y - o.r * 0.05, o.r * 0.07, 0, 6.2832); ctx.fill();
       }
     }
   }
@@ -312,6 +427,77 @@
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.beginPath(); ctx.ellipse(-2.1, 5.2, 1.3, 0.9, -0.6, 0, 6.2832); ctx.fill();
+    } else if (kind === 'bracelet') {
+      // золотой браслет-цепочка с бусинами и сердечком
+      ctx.save();
+      ctx.rotate(-0.24);
+      ctx.strokeStyle = '#e9b23c';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(0, 1.6, 10.2, 6.2, 0, 0, 6.2832); ctx.stroke();
+      var beads = [[-10.2, 1.6], [-7.2, 6.0], [0, 7.8], [7.2, 6.0], [10.2, 1.6]];
+      for (var bi = 0; bi < beads.length; bi++) {
+        ctx.fillStyle = '#fff0bf';
+        ctx.beginPath(); ctx.arc(beads[bi][0], beads[bi][1], 2.2, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = '#d19a26';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.arc(beads[bi][0], beads[bi][1], 2.2, 0, 6.2832); ctx.stroke();
+      }
+      // подвеска-сердечко
+      ctx.fillStyle = '#e23a5e';
+      ctx.beginPath();
+      ctx.moveTo(0, 13.8);
+      ctx.bezierCurveTo(-5.2, 10.0, -3.2, 5.8, 0, 8.6);
+      ctx.bezierCurveTo(3.2, 5.8, 5.2, 10.0, 0, 13.8);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath(); ctx.ellipse(-1.4, 8.8, 0.9, 0.6, -0.6, 0, 6.2832); ctx.fill();
+      ctx.restore();
+    } else if (kind === 'crown') {
+      // корона с жемчужинами и рубином
+      var cg2 = ctx.createLinearGradient(0, -13, 0, 10);
+      cg2.addColorStop(0, '#ffe9a8');
+      cg2.addColorStop(0.55, '#f0bd45');
+      cg2.addColorStop(1, '#cf9624');
+      ctx.fillStyle = cg2;
+      ctx.beginPath();
+      ctx.moveTo(-11, 8);
+      ctx.lineTo(-12.6, -6);
+      ctx.lineTo(-6.2, -1.6);
+      ctx.lineTo(0, -12.6);
+      ctx.lineTo(6.2, -1.6);
+      ctx.lineTo(12.6, -6);
+      ctx.lineTo(11, 8);
+      ctx.closePath();
+      ctx.fill();
+      // ободок
+      ctx.fillStyle = '#c98f1f';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-11.6, 6.0, 23.2, 4.4, 2.1); else ctx.rect(-11.6, 6.0, 23.2, 4.4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 238, 176, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10.2, -4.4); ctx.lineTo(-6.6, -0.9);
+      ctx.moveTo(10.2, -4.4); ctx.lineTo(6.6, -0.9);
+      ctx.moveTo(-1.8, -9.4); ctx.lineTo(1.8, -9.4);
+      ctx.stroke();
+      // жемчужины на зубцах
+      var pearls = [[-12.6, -6], [0, -12.6], [12.6, -6]];
+      for (var pi = 0; pi < pearls.length; pi++) {
+        ctx.fillStyle = '#fff6dc';
+        ctx.beginPath(); ctx.arc(pearls[pi][0], pearls[pi][1], 2.2, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath(); ctx.arc(pearls[pi][0] - 0.7, pearls[pi][1] - 0.7, 0.8, 0, 6.2832); ctx.fill();
+      }
+      // рубин
+      ctx.fillStyle = '#e23a5e';
+      ctx.beginPath();
+      ctx.moveTo(0, -2.2); ctx.lineTo(3.3, 1.2); ctx.lineTo(0, 4.7); ctx.lineTo(-3.3, 1.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(-0.9, 0.5, 0.9, 0, 6.2832); ctx.fill();
     } else {
       // diamond
       var dg = ctx.createLinearGradient(0, -12, 0, 13);
@@ -342,22 +528,27 @@
     ctx.restore();
   }
 
-  // ---------- Богдан (фотка-вырезка) ----------
+  // ---------- Богдан (фотка-вырезка): бег-подпрыгивание, ускоряется вблизи ----------
+  var bog = { phase: 0, close: 0 };
+  var bubbleInfo = null;
+
   function drawBogdan(t, moved) {
     var c = sim.chaser;
     var hgt = BOGDAN_H;
     var w = spriteReady ? hgt * photo.naturalWidth / photo.naturalHeight : 60;
     var speedK = Math.min(1, Core.chaserSpeed(sim) / K.CHASER_CAP);
+    var ph = bog.phase, close = bog.close;
+    var hop = moved ? Math.abs(Math.sin(ph)) * (3.4 + 4.4 * close + 1.2 * speedK) : 0;
+    var wob = moved ? Math.sin(ph) * (0.05 + 0.03 * close) : Math.sin(t * 2.6) * 0.012;
+    var sq = moved ? Math.sin(ph * 2) * (0.026 + 0.014 * close) : 0;
 
-    // тень в два слоя
+    // тень в два слоя (в прыжке чуть сжимается)
+    var shK = 1 - hop / 36;
     ctx.fillStyle = 'rgba(110, 75, 45, 0.20)';
-    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 26, 9, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 26 * shK, 9 * shK, 0, 0, 6.2832); ctx.fill();
     ctx.fillStyle = 'rgba(90, 60, 40, 0.16)';
-    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 14, 5, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 14 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
 
-    var wob = moved ? Math.sin(t * 11) * (0.045 + 0.02 * speedK) : Math.sin(t * 2.6) * 0.012;
-    var sq = moved ? 0.028 * Math.sin(t * 22) : 0;
-    var hop = moved ? Math.abs(Math.sin(t * 11)) * (2 + 3 * speedK) : 0;
     ctx.save();
     ctx.translate(c.x, c.y + 6);
     ctx.rotate(wob);
@@ -371,37 +562,81 @@
     ctx.restore();
   }
 
-  // облачко с фразой над головой
-  function drawBubble(text, cx, cy, alpha) {
-    if (!text || alpha <= 0) return;
-    var fs = 15;
+  // облачко с фразой: подбираем сторону, чтобы не перекрывать девушку
+  var GIRL_BOX_H = 156, GIRL_BOX_W = 52;
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+  function placeBubble(text) {
     ctx.save();
-    ctx.font = '800 ' + fs + 'px -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif';
+    ctx.font = '800 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif';
     var tw = ctx.measureText(text).width;
+    ctx.restore();
     var bwc = Math.min(W - 16, tw + 26), bhc = 36;
-    var bx = Math.max(8, Math.min(W - bwc - 8, cx - bwc / 2));
-    var by = cy - bhc;
+    var ch = sim.chaser, g = sim.girl;
+    var gb = { x: g.x - GIRL_BOX_W / 2, y: g.y - GIRL_BOX_H, w: GIRL_BOX_W, h: GIRL_BOX_H + 8 };
+    var minY = 8;
+    var maxY = H - bhc - 8 - (safe.bottom || 0);
+    var cands = [
+      { x: ch.x - bwc / 2, y: ch.y - BOGDAN_H - 18 - bhc, tail: 'bottom' },   // над головой
+      { x: ch.x - bwc / 2, y: ch.y + 54, tail: 'top' },                        // под ногами
+      { x: ch.x + 34, y: ch.y - 132 - bhc / 2, tail: 'left' },                 // справа
+      { x: ch.x - 34 - bwc, y: ch.y - 132 - bhc / 2, tail: 'right' }           // слева
+    ];
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      if (c.x < 8 || c.x + bwc > W - 8 || c.y < minY || c.y > maxY) continue;
+      var body = { x: c.x - 3, y: c.y - 3, w: bwc + 6, h: bhc + 6 };
+      if (rectsOverlap(body, gb)) continue;
+      return { x: c.x, y: c.y, w: bwc, h: bhc, tail: c.tail };
+    }
+    // запасной вариант: сверху, прижато к экрану и подальше от девушки
+    var c0 = cands[0];
+    var fx = Math.max(8, Math.min(W - bwc - 8, c0.x));
+    var fy = Math.max(minY, Math.min(maxY, c0.y));
+    return { x: fx, y: fy, w: bwc, h: bhc, tail: 'bottom' };
+  }
+  function drawBubble(r, text, alpha) {
+    if (!r || !text || alpha <= 0) return;
+    var ch = sim.chaser;
+    ctx.save();
     ctx.globalAlpha = alpha;
     ctx.shadowColor = 'rgba(90, 50, 30, 0.28)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 3;
     ctx.fillStyle = '#fffdf9';
-    rr(bx, by, bwc, bhc, 13);
+    rr(r.x, r.y, r.w, r.h, 13);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-    // хвостик
-    var tailX = Math.max(bx + 16, Math.min(bx + bwc - 16, cx));
+    // хвостик в сторону Богдана
+    var tailX = Math.max(r.x + 16, Math.min(r.x + r.w - 16, ch.x));
+    var tailY = Math.max(r.y + 16, Math.min(r.y + r.h - 16, ch.y - 122));
     ctx.beginPath();
-    ctx.moveTo(tailX - 8, by + bhc - 1);
-    ctx.lineTo(tailX + 2, by + bhc + 10);
-    ctx.lineTo(tailX + 8, by + bhc - 1);
+    if (r.tail === 'bottom') {
+      ctx.moveTo(tailX - 8, r.y + r.h - 1);
+      ctx.lineTo(tailX + 2, r.y + r.h + 10);
+      ctx.lineTo(tailX + 8, r.y + r.h - 1);
+    } else if (r.tail === 'top') {
+      ctx.moveTo(tailX - 8, r.y + 1);
+      ctx.lineTo(tailX + 2, r.y - 10);
+      ctx.lineTo(tailX + 8, r.y + 1);
+    } else if (r.tail === 'left') {
+      ctx.moveTo(r.x + 1, tailY - 8);
+      ctx.lineTo(r.x - 10, tailY + 2);
+      ctx.lineTo(r.x + 1, tailY + 8);
+    } else {
+      ctx.moveTo(r.x + r.w - 1, tailY - 8);
+      ctx.lineTo(r.x + r.w + 10, tailY + 2);
+      ctx.lineTo(r.x + r.w - 1, tailY + 8);
+    }
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#2c1e19';
+    ctx.font = '800 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, bx + bwc / 2, by + bhc / 2 + 0.5);
+    ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
     ctx.restore();
   }
 
@@ -439,7 +674,7 @@
       ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 0.35));
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText(q.text, q.x + 1, q.y + 1);
-      ctx.fillStyle = '#c98a12';
+      ctx.fillStyle = q.combo ? '#c8203e' : '#c98a12';
       ctx.fillText(q.text, q.x, q.y);
     }
     ctx.restore();
@@ -487,7 +722,9 @@
   var elScore = document.getElementById('t-score');
   var elRage = document.getElementById('rage-fill');
   var elHint = document.getElementById('hint');
-  var hudCache = { t: '', c: '', s: '', r: -1 };
+  var elCombo = document.getElementById('combo');
+  var elComboX = document.getElementById('combo-x');
+  var hudCache = { t: '', c: '', s: '', r: -1, combo: '' };
   function fmtTime(sec) {
     var s = Math.max(0, Math.floor(sec));
     var m = Math.floor(s / 60);
@@ -505,6 +742,13 @@
     frac = Math.max(0, Math.min(1, sim.state === 'run' ? frac : 0));
     var pct = Math.round(frac * 100);
     if (pct !== hudCache.r) { elRage.style.width = pct + '%'; hudCache.r = pct; }
+    var comboOn = sim.state === 'run' && sim.combo >= 2 && (sim.time - sim.comboT <= K.COMBO_WINDOW);
+    var ckey = comboOn ? 'on:' + sim.combo : 'off';
+    if (ckey !== hudCache.combo) {
+      hudCache.combo = ckey;
+      if (comboOn) { elComboX.textContent = '×' + sim.combo; elCombo.classList.add('on'); }
+      else { elCombo.classList.remove('on'); }
+    }
   }
 
   // ---------- игровой цикл ----------
@@ -522,12 +766,22 @@
     if (sim.state === 'run') {
       Core.step(sim, dt, { x: joy.vx, y: joy.vy });
       G.updateRig(rig, dt, !!sim.girl.moving, sim.girl.runT, sim.girl.vx);
+      // бег Богдана: фаза ускоряется от скорости и близости к девушке
+      var gdist = Math.hypot(sim.girl.x - sim.chaser.x, sim.girl.y - sim.chaser.y);
+      var closeK = Math.max(0, Math.min(1, 1 - (gdist - K.CATCH_R) / 240));
+      bog.close += (closeK - bog.close) * Math.min(1, dt * 6);
+      var spK = Math.min(1, Core.chaserSpeed(sim) / K.CHASER_CAP);
+      if (sim.time > K.CHASER_GRACE) bog.phase += dt * (8.5 + 4.0 * spK + 5.5 * closeK);
       // события сима → эффекты
       while (sim.events.length) {
         var ev = sim.events.shift();
         if (ev.type === 'collect') {
           burst(ev.x, ev.y, 10);
-          popups.push({ x: ev.x, y: ev.y - 16, text: '+' + ev.value, life: 0.85 });
+          popups.push({
+            x: ev.x, y: ev.y - 16,
+            text: '+' + ev.gain + (ev.combo >= 2 ? ' ×' + ev.combo : ''),
+            life: 0.85, combo: ev.combo >= 2
+          });
         } else if (ev.type === 'caught') {
           shake = 0.28;
           burst(sim.girl.x, sim.girl.y - 60, 18, '#ffd0dc');
@@ -565,22 +819,27 @@
     // актёры: кто ниже по y — тот ближе к камере
     var actors = [];
     if (sim.state !== 'ready') {
-      actors.push({ y: sim.chaser.y, draw: function () { drawBogdan(gt, sim.state === 'run' && gt > 0.85 && !!sim.girl.moving); } });
+      actors.push({ y: sim.chaser.y, draw: function () {
+        drawBogdan(gt, sim.state === 'run' && sim.time > K.CHASER_GRACE);
+      } });
     }
     actors.push({ y: sim.girl.y, draw: function () {
       G.drawGirl(ctx, sim.girl.x, sim.girl.y, GIRL_S, {
         moving: !!sim.girl.moving && sim.state === 'run',
-        runT: sim.girl.runT, time: gt, vx: sim.girl.vx, rig: rig
+        runT: sim.girl.runT, time: gt, vx: sim.girl.vx,
+        speed: Math.hypot(sim.girl.vx, sim.girl.vy), rig: rig
       });
     } });
     actors.sort(function (a, b) { return a.y - b.y; });
     for (var a = 0; a < actors.length; a++) actors[a].draw();
 
-    // облачко Богдана
+    // облачко Богдана (не перекрывает девушку)
+    bubbleInfo = null;
     if (sim.chaser.shoutText && sim.time < sim.chaser.shoutUntil) {
       var left = sim.chaser.shoutUntil - sim.time;
       var al = Math.max(0, Math.min(1, left / 0.35));
-      drawBubble(sim.chaser.shoutText, sim.chaser.x, sim.chaser.y - BOGDAN_H - 16, al);
+      bubbleInfo = placeBubble(sim.chaser.shoutText);
+      drawBubble(bubbleInfo, sim.chaser.shoutText, al);
     }
 
     drawFx();
@@ -601,6 +860,51 @@
   var btnShare = document.getElementById('btn-share');
 
   var BEST_KEY = 'bogdan-best';
+  var BEST_SCORE_KEY = 'bogdan-best-score';
+  var elCTime = document.getElementById('c-time');
+  var elCCount = document.getElementById('c-count');
+  var elCScore = document.getElementById('c-score');
+  var elCBest = document.getElementById('c-best');
+  var elCBestSub = document.getElementById('c-best-sub');
+
+  function readNum(key) {
+    try {
+      var v = parseFloat(localStorage.getItem(key) || '0');
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function writeNum(key, v) {
+    try { localStorage.setItem(key, String(v)); } catch (e) {}
+  }
+  function showStartBest() {
+    var el = document.getElementById('start-best');
+    if (!el) return;
+    var bt = readNum(BEST_KEY), bs = readNum(BEST_SCORE_KEY);
+    if (bt > 0) {
+      el.textContent = 'Личный рекорд: ' + fmtTime(bt) + (bs > 0 ? ' · ' + Math.round(bs) + ' очков' : '');
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+  }
+  // цифры на карточке «набегают» до финального значения
+  function animateValue(el, to, fmt, dur) {
+    if (!el) return;
+    el._animToken = (el._animToken || 0) + 1;
+    var token = el._animToken;
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    el.textContent = fmt(0);
+    function tick(now) {
+      if (el._animToken !== token) return;
+      var u = Math.min(1, (now - t0) / dur);
+      var e = 1 - Math.pow(1 - u, 3);
+      el.textContent = fmt(to * e);
+      if (u < 1) requestAnimationFrame(tick);
+      else el.textContent = fmt(to);
+    }
+    requestAnimationFrame(tick);
+    setTimeout(function () { if (el._animToken === token) el.textContent = fmt(to); }, dur + 80);
+  }
 
   function startGame() {
     if (sim.state !== 'ready') return;
@@ -609,34 +913,71 @@
     Core.start(sim);
     rig = G.createRig();
     shake = 0;
+    bog.phase = 0; bog.close = 0; bubbleInfo = null;
   }
 
   function showCaught() {
     var t = sim.caughtAt;
-    var prevBest = parseFloat(localStorage.getItem(BEST_KEY) || '0') || 0;
+    var prevBest = readNum(BEST_KEY);
+    var prevScore = readNum(BEST_SCORE_KEY);
     var isRecord = t > prevBest;
+    var isScoreRecord = sim.score > prevScore && sim.score > 0;
+    if (isRecord) writeNum(BEST_KEY, t);
+    if (isScoreRecord) writeNum(BEST_SCORE_KEY, sim.score);
+
+    animateValue(elCTime, t, fmtTime, 320);
+    animateValue(elCCount, sim.count, function (v) { return String(Math.round(v)); }, 320);
+    animateValue(elCScore, sim.score, function (v) { return String(Math.round(v)); }, 320);
+
     if (isRecord) {
-      try { localStorage.setItem(BEST_KEY, String(t)); } catch (e) {}
+      elCBest.innerHTML = '<span class="badge">Новый рекорд!</span>' +
+        (prevBest > 0 ? '<span class="prev">было ' + fmtTime(prevBest) + '</span>' : '');
+    } else {
+      elCBest.textContent = 'Рекорд: ' + fmtTime(prevBest > 0 ? prevBest : t);
     }
-    document.getElementById('c-time').textContent = fmtTime(t);
-    document.getElementById('c-count').textContent = String(sim.count);
-    document.getElementById('c-score').textContent = String(sim.score);
-    document.getElementById('c-best').textContent = isRecord
-      ? 'Новый рекорд!'
-      : 'Рекорд: ' + fmtTime(prevBest);
+    var sub = [];
+    if (isScoreRecord) sub.push('Новый рекорд по очкам: ' + sim.score);
+    else if (prevScore > 0) sub.push('Рекорд по очкам: ' + Math.round(prevScore));
+    if (sim.comboBest >= 2) sub.push('лучшее комбо ×' + sim.comboBest);
+    elCBestSub.textContent = sub.join(' · ');
+
     elCaught.hidden = false;
+    elCombo.classList.remove('on');
+    hudCache.combo = 'off';
     clearJoy();
+
+    btnShare.hidden = false;
+    btnShare.textContent = 'Поделиться';
+    btnShare.onclick = function () { shareResult(t); };
+  }
+
+  function shareResult(t) {
+    var text = 'Я продержалась ' + fmtTime(t) + ', собрала украшений на ' + sim.score +
+      (sim.comboBest >= 2 ? ' (комбо ×' + sim.comboBest + ')' : '') +
+      ', а Богдан всё равно сказал: «' + Core.CATCH_LINE + '»!';
+    var url = location.href;
     if (navigator.share) {
-      btnShare.hidden = false;
-      btnShare.onclick = function () {
-        navigator.share({
-          title: 'Не догонишь, Богдан!',
-          text: 'Я продержалась ' + fmtTime(t) + ' с, собрала украшений на ' + sim.score +
-                ', а Богдан всё равно сказал: «' + Core.CATCH_LINE + '»!',
-          url: location.href
-        }).catch(function () {});
-      };
+      navigator.share({ title: 'Не догонишь, Богдан!', text: text, url: url }).catch(function () {});
+      return;
     }
+    var done = function () {
+      btnShare.textContent = 'Скопировано ✓';
+      setTimeout(function () { btnShare.textContent = 'Поделиться'; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text + ' ' + url).then(done).catch(function () {});
+      return;
+    }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text + ' ' + url;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      done();
+    } catch (err) {}
   }
 
   function resetGame() {
@@ -646,9 +987,11 @@
     sim.w = W; sim.h = H; sim.safe = safe;
     rig = G.createRig();
     particles = []; popups = [];
+    shake = 0; bog.phase = 0; bog.close = 0; bubbleInfo = null;
+    elCombo.classList.remove('on');
     // стартуем сразу — кнопку «Ещё раз» нажали осознанно
     Core.start(sim);
-    hudCache = { t: '', c: '', s: '', r: -1 };
+    hudCache = { t: '', c: '', s: '', r: -1, combo: '' };
   }
 
   btnStart.addEventListener('click', startGame);
@@ -697,6 +1040,7 @@
   resize();
   sim = Core.createSim({ w: W, h: H, safe: safe, headPad: HEAD_PAD });
   elHintEl.textContent = 'Тяни пальцем в любом месте — беги';
+  showStartBest();
 
   requestAnimationFrame(function (now) {
     lastNow = now;
@@ -715,9 +1059,12 @@
     return {
       mode: sim.state, time: sim.time, caughtAt: sim.caughtAt,
       count: sim.count, score: sim.score, spriteReady: spriteReady,
+      combo: sim.combo, comboBest: sim.comboBest,
       girl: { x: sim.girl.x, y: sim.girl.y, moving: sim.girl.moving },
       chaser: { x: sim.chaser.x, y: sim.chaser.y },
       jy: rig.jy, items: sim.items.length,
+      bubble: bubbleInfo ? { x: bubbleInfo.x, y: bubbleInfo.y, w: bubbleInfo.w, h: bubbleInfo.h } : null,
+      bogdan: { phase: bog.phase, close: bog.close },
       caughtShown: !elCaught.hidden, startShown: !elStart.hidden,
       w: W, h: H
     };

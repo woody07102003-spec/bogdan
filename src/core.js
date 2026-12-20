@@ -28,17 +28,22 @@
     SHOUT_EVERY: 6.5,
     SHOUT_RANGE: 320,
     SHOUT_DUR: 2.3,
+    COMBO_WINDOW: 3.0,     // сек между подборами, чтобы комбо не сгорело
+    COMBO_BONUS: 0.10,     // +10% к очкам за каждый шаг комбо
+    COMBO_MAX: 5,          // максимум шагов бонуса (×1.5)
     EDGE: 26
   };
 
   var ITEMS = [
     { kind: 'ring',     value: 10 },
     { kind: 'earring',  value: 15 },
+    { kind: 'bracelet', value: 20 },
     { kind: 'necklace', value: 25 },
-    { kind: 'diamond',  value: 40 }
+    { kind: 'diamond',  value: 40 },
+    { kind: 'crown',    value: 60 }
   ];
-  // веса спавна: кольца/серьги чаще, бриллиант редко
-  var ITEM_WEIGHTS = [0.42, 0.30, 0.19, 0.09];
+  // веса спавна: кольца/серьги/браслеты чаще, корона редко
+  var ITEM_WEIGHTS = [0.34, 0.25, 0.15, 0.14, 0.085, 0.035];
 
   var SHOUTS = [
     'Стой, грязнулька!',
@@ -167,7 +172,10 @@
       nextItemAt: 0,
       nextShoutAt: 0,
       count: 0,     // собрано украшений (штук)
-      score: 0      // суммарная стоимость
+      score: 0,     // суммарная стоимость
+      combo: 0,     // текущее комбо (подряд быстро собранные)
+      comboT: 0,    // время последнего подбора
+      comboBest: 0  // лучшее комбо за забег
     };
     reset(s);
     return s;
@@ -177,6 +185,7 @@
     s.time = 0; s.state = 'ready'; s.started = false; s.caughtAt = 0;
     s.nextId = 0; s.nextItemAt = 0.5; s.nextShoutAt = K.SHOUT_FIRST;
     s.count = 0; s.score = 0; s.items = []; s.events = [];
+    s.combo = 0; s.comboT = 0; s.comboBest = 0;
     s.girl.x = s.w / 2; s.girl.y = Math.round(s.h * 0.40);
     s.girl.vx = 0; s.girl.vy = 0; s.girl.moving = 0; s.girl.runT = 0;
     s.chaser.x = s.w / 2; s.chaser.y = Math.round(s.h * 0.82);
@@ -236,13 +245,23 @@
       spawnItem(s, false);
       s.nextItemAt = s.time + K.ITEM_EVERY;
     }
+    if (s.combo > 0 && s.time - s.comboT > K.COMBO_WINDOW) {
+      s.combo = 0;
+      s.comboT = 0;
+    }
     for (var i = s.items.length - 1; i >= 0; i--) {
       var it = s.items[i];
       if (Math.hypot(it.x - g.x, it.y - g.y) <= K.ITEM_R) {
         s.items.splice(i, 1);
+        if (s.combo > 0 && s.time - s.comboT <= K.COMBO_WINDOW) s.combo++;
+        else s.combo = 1;
+        s.comboT = s.time;
+        if (s.combo > s.comboBest) s.comboBest = s.combo;
+        var mult = 1 + K.COMBO_BONUS * Math.min(s.combo - 1, K.COMBO_MAX);
+        var gain = Math.round(it.value * mult);
         s.count++;
-        s.score += it.value;
-        pushEvent(s, { type: 'collect', x: it.x, y: it.y, value: it.value, kind: it.kind });
+        s.score += gain;
+        pushEvent(s, { type: 'collect', x: it.x, y: it.y, value: it.value, kind: it.kind, combo: s.combo, gain: gain, bonus: gain - it.value });
       }
     }
 
@@ -324,7 +343,7 @@
   }
 
   return {
-    K: K, ITEMS: ITEMS, SHOUTS: SHOUTS, CATCH_LINE: CATCH_LINE,
+    K: K, ITEMS: ITEMS, ITEM_WEIGHTS: ITEM_WEIGHTS, SHOUTS: SHOUTS, CATCH_LINE: CATCH_LINE,
     createSim: createSim, reset: reset, start: start, step: step,
     botInput: botInput, bounds: bounds, clampToBounds: clampToBounds,
     chaserSpeed: chaserSpeed, spawnItem: spawnItem

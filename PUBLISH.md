@@ -7,7 +7,7 @@
 | Репозиторий | `woody07102003-spec/bogdan` (public) |
 | Хостинг | GitHub Pages, workflow `.github/workflows/pages.yml` (`build_type=workflow`) |
 | Ветка | `main`, статика в корне, `.nojekyll` есть |
-| Кеш | `sw.js` версия `bogdan-v1`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
+| Кеш | `sw.js` версия `bogdan-v3`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
 
 ## Как выкатить изменение
 
@@ -30,6 +30,9 @@ Safari → `https://woody07102003-spec.github.io/bogdan/` → «Поделить
 
 ## Проверено
 
-- 2026-12-20: `node tools/test_core.js` — 34/34; `node tools/web_check.mjs` — 18/18 (390×844, DPR 2, 0 ошибок
-  консоли, синтетический `resize` не ломает отрисовку, поимка показывает «Попалась, грязнулька!»).
-- Live: `index.html` 200, `assets/bogdan-photo.png` 200, `src/core.js` 200, `sw.js` содержит `bogdan-v1`.
+- 2026-12-20 (quality-pass): `node tools/test_core.js` — 52/52; `node tools/web_check.mjs` — 28/28
+  (390×844, DPR 2, 0 ошибок консоли, синтетический `resize` не ломает отрисовку, поимка показывает
+  «Попалась, грязнулька!», комбо и бонус очков, облачко не перекрывает девушку, цифры карточки
+  совпадают с реальными, «Новый рекорд!» и «Поделиться» на месте, рекорд виден на старте после reload).
+- Live: `index.html` 200, `assets/bogdan-photo.png` 200, `src/core.js` 200, `sw.js` содержит `bogdan-v3`,
+  в `src/main.js` есть `buildBackground` и `placeBubble` (последний коммит).

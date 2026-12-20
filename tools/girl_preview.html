@@ -1,24 +1,30 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>html,body{margin:0;background:#f7efe6}canvas{display:block}</style>
-<canvas id="c" width="1200" height="420"></canvas>
+<canvas id="c" width="1360" height="460"></canvas>
 <script src="../src/girl.js"></script>
 <script>
 const ctx = document.getElementById('c').getContext('2d');
-// BG
-ctx.fillStyle = '#f7efe6'; ctx.fillRect(0,0,1200,420);
-// test positions: 6 run phases + 2 idle
+ctx.fillStyle = '#f7efe6'; ctx.fillRect(0, 0, 1360, 460);
+
+// 6 кадров бега: пружина прогрета 3 с, фаза совпадает с нарисованной позой
 const N = 6;
 for (let i = 0; i < N; i++) {
   const rig = GirlDraw.createRig();
-  const runT = i * (1 / GirlDraw.RUN_HZ) / N;  // пики/середины цикла
-  // прогреем пружину 1.5 сек, чтобы jy был в установившемся колебании
-  for (let k = 0; k < 60; k++) GirlDraw.updateRig(rig, 1/60, true, runT + k/60, 240);
-  GirlDraw.drawGirl(ctx, 100 + i * 170, 400, 1.6, { moving: true, runT, time: 1, vx: 240, rig });
+  const base = i * (1 / GirlDraw.RUN_HZ) / N;
+  let t = base;
+  for (let k = 0; k < 180; k++) { t = base + k / 60; GirlDraw.updateRig(rig, 1 / 60, true, t, 238); }
+  GirlDraw.drawGirl(ctx, 105 + i * 175, 432, 1.7, { moving: true, runT: t, time: 1, vx: 238, speed: 238, rig });
   ctx.fillStyle = '#555'; ctx.font = '13px sans-serif';
-  ctx.fillText('run ' + i + '  jy=' + rig.jy.toFixed(1), 58 + i * 170, 20);
+  ctx.fillText('run ' + i + '  jy=' + rig.jy.toFixed(1), 60 + i * 175, 20);
 }
-// idle at x=1130
-const rig = GirlDraw.createRig();
-GirlDraw.drawGirl(ctx, 1130, 400, 1.6, { moving: false, runT: 0, time: 0.5, vx: 0, rig });
+
+// покой: 2 момента времени (перенос веса/дыхание)
+for (let j = 0; j < 2; j++) {
+  const rig = GirlDraw.createRig();
+  const tt = 0.5 + j * 1.7;
+  for (let k = 0; k < 120; k++) GirlDraw.updateRig(rig, 1 / 60, false, 0, 0);
+  GirlDraw.drawGirl(ctx, 1160 + j * 140, 432, 1.7, { moving: false, runT: 0, time: tt, vx: 0, speed: 0, rig });
+  ctx.fillStyle = '#555'; ctx.fillText('idle ' + j, 1120 + j * 140, 20);
+}
 </script>

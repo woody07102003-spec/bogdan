@@ -1,5 +1,5 @@
 /* service worker: network-first со сбросом HTTP-кеша (Pages отдаёт max-age=600) */
-const VERSION = 'bogdan-v2';
+const VERSION = 'bogdan-v3';
 const PRECACHE = [
   './',
   './index.html',

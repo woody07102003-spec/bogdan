@@ -145,6 +145,83 @@ function ok(name, cond, extra) {
   ok('spread is not degenerate', max - min > 2, max.toFixed(1) + ' - ' + min.toFixed(1));
 }
 
+// --- новые украшения: браслет и корона ---
+{
+  const kinds = Core.ITEMS.map(i => i.kind);
+  const val = Object.fromEntries(Core.ITEMS.map(i => [i.kind, i.value]));
+  ok('bracelet and crown are in ITEMS', kinds.includes('bracelet') && kinds.includes('crown'), kinds.join(','));
+  ok('bracelet worth 20, crown worth 60', val.bracelet === 20 && val.crown === 60, JSON.stringify(val));
+  ok('all jewelry values are distinct', new Set(Object.values(val)).size === Core.ITEMS.length, JSON.stringify(val));
+  // веса суммарно 1
+  const totalW = Core.ITEM_WEIGHTS.reduce((a, b) => a + b, 0);
+  ok('item weights sum to 1', Math.abs(totalW - 1) < 1e-6, totalW.toFixed(4));
+  // все виды выпадают
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const sim = Core.createSim({ w: 390, h: 844, rng: lcg(1000 + i) });
+    sim.obstacles = [];
+    const it = Core.spawnItem(sim, true);
+    if (it) seen.add(it.kind);
+  }
+  ok('every jewelry kind can spawn', Core.ITEMS.every(i => seen.has(i.kind)), [...seen].join(','));
+}
+
+// --- комбо за быстрые подборы подряд ---
+{
+  const sim = Core.createSim({ w: 390, h: 844, rng: lcg(21) });
+  sim.obstacles = [];
+  sim.chaser.x = 30; sim.chaser.y = 800;
+  sim.items = [];
+  sim.nextItemAt = 999;   // не спавним новые сами
+  Core.start(sim);
+  function putAtGirl() {
+    const it = { id: ++sim.nextId, x: sim.girl.x, y: sim.girl.y, kind: 'ring', value: 10, born: sim.time, ph: 0 };
+    sim.items.push(it);
+    return it;
+  }
+  putAtGirl();
+  Core.step(sim, 1 / 60, { x: 0, y: 0 });
+  ok('first pickup sets combo=1, no bonus', sim.combo === 1 && sim.score === 10, 'combo ' + sim.combo + ' score ' + sim.score);
+
+  putAtGirl();
+  Core.step(sim, 1 / 60, { x: 0, y: 0 });
+  ok('second quick pickup combo=2', sim.combo === 2, sim.combo);
+  ok('combo multiplies score by 1.1 (10 -> 11)', sim.score === 21, sim.score);
+  const last = sim.events.filter(e => e.type === 'collect').pop();
+  ok('collect event carries combo and gain', last.combo === 2 && last.gain === 11 && last.bonus === 1, JSON.stringify(last));
+
+  // ещё три подряд → комбо 5, бонус растёт до ×1.4
+  for (let k = 0; k < 3; k++) { putAtGirl(); Core.step(sim, 1 / 60, { x: 0, y: 0 }); }
+  ok('combo grows to 5 in a row', sim.combo === 5 && sim.comboBest === 5, sim.combo + '/' + sim.comboBest);
+  ok('combo score added 10+11+12+13+14', sim.score === 60, sim.score);
+
+  // окно комбо истекло — следующий подбор снова ×1
+  sim.time += Core.K.COMBO_WINDOW + 0.2;
+  Core.step(sim, 1 / 60, { x: 0, y: 0 });
+  ok('combo expires after window', sim.combo === 0, sim.combo);
+  putAtGirl();
+  Core.step(sim, 1 / 60, { x: 0, y: 0 });
+  ok('after expiry pickup gives base value again', sim.score === 70 && sim.combo === 1, sim.score + ' combo ' + sim.combo);
+  ok('comboBest remembers the streak', sim.comboBest === 5, sim.comboBest);
+}
+
+// --- девушка: пружина груди симметрична и не улетает ---
+{
+  const Girl = require('../src/girl.js');
+  const rig = Girl.createRig();
+  let mn = 1e9, mx = -1e9;
+  for (let i = 0; i < 360; i++) {
+    Girl.updateRig(rig, 1 / 60, true, i / 60, 238);
+    if (i > 60) { mn = Math.min(mn, rig.jy); mx = Math.max(mx, rig.jy); }
+  }
+  ok('bust spring swings both ways (min < -0.5)', mn < -0.5, mn.toFixed(2));
+  ok('bust spring bounces down (max > 2.5)', mx > 2.5, mx.toFixed(2));
+  ok('bust spring stays clamped', Math.abs(rig.jy) <= 9.001, rig.jy.toFixed(2));
+  // в покое пружина успокаивается
+  for (let i = 0; i < 300; i++) Girl.updateRig(rig, 1 / 60, false, 0, 0);
+  ok('bust spring settles when idle', Math.abs(rig.jy) < 1.2, rig.jy.toFixed(2));
+}
+
 // --- resize: пересчёт границ не ломает акторов ---
 {
   const sim = Core.createSim({ w: 390, h: 844, rng: lcg(7), safe: { top: 47, bottom: 34 } });

@@ -107,35 +107,93 @@ ok('chaser starts moving after grace', Math.hypot(gesture.s2.chaser.x - gesture.
 ok('pointerup stops the girl input', gesture.s3.girl.moving === 0 || gesture.s3.mode === 'caught');
 await page.screenshot({ path: path.join(OUT, '02-run.png') });
 
-// 3. проверим сбор украшения (телепорт на предмет)
+// 3. сбор украшения + комбо подряд (телепорт на предмет)
 const collect = await page.evaluate(async () => {
   const sim = window.__game.sim;
+  const K = window.__game.Core.K;
   const before = { c: sim.count, s: sim.score };
   if (sim.state !== 'run') return { skip: true, state: sim.state };
   const it = sim.items[0];
   if (!it) return { skip: true };
   sim.girl.x = it.x; sim.girl.y = it.y;
   await new Promise((r) => setTimeout(r, 150));
-  return { skip: false, before, after: { c: sim.count, s: sim.score }, value: it.value, kind: it.kind };
+  const combo1 = sim.combo;
+  const exp1 = Math.round(it.value * (1 + K.COMBO_BONUS * Math.min(combo1 - 1, K.COMBO_MAX)));
+  const after1 = { c: sim.count, s: sim.score };
+  const before2 = { c: sim.count, s: sim.score };
+  // второе украшение прямо под девушкой — подбираем в окне комбо
+  sim.items.push({ id: ++sim.nextId, x: sim.girl.x, y: sim.girl.y, kind: 'necklace', value: 25, born: sim.time, ph: 0 });
+  await new Promise((r) => setTimeout(r, 180));
+  const combo2 = sim.combo;
+  const exp2 = Math.round(25 * (1 + K.COMBO_BONUS * Math.min(combo2 - 1, K.COMBO_MAX)));
+  const pill = document.getElementById('combo');
+  return {
+    skip: false, before, after1, value: it.value, kind: it.kind, combo1, exp1,
+    before2, after2: { c: sim.count, s: sim.score }, combo2, exp2,
+    pillOn: pill ? pill.classList.contains('on') : false,
+    pillText: document.getElementById('combo-x') ? document.getElementById('combo-x').textContent : ''
+  };
 });
 if (!collect.skip) {
-  ok('jewelry pickup increments count', collect.after.c === collect.before.c + 1);
-  ok('jewelry pickup adds its value', collect.after.s === collect.before.s + collect.value, collect.after.s + ' vs ' + (collect.before.s + collect.value));
+  ok('jewelry pickup increments count', collect.after1.c === collect.before.c + 1, collect.after1.c + ' vs ' + collect.before.c);
+  ok('jewelry pickup adds value (combo-aware)', collect.after1.s === collect.before.s + collect.exp1,
+    collect.after1.s + ' vs ' + (collect.before.s + collect.exp1));
+  ok('quick second pickup raises combo', collect.combo2 === collect.combo1 + 1 && collect.combo2 >= 2,
+    collect.combo1 + ' -> ' + collect.combo2);
+  ok('combo adds bonus score', collect.after2.s === collect.before2.s + collect.exp2 && collect.exp2 > 25,
+    collect.after2.s + ' vs ' + (collect.before2.s + collect.exp2));
+  ok('combo pill lights up in HUD', collect.pillOn === true && collect.pillText.includes(String(collect.combo2)),
+    collect.pillOn + ' ' + collect.pillText);
 } else {
   console.log('  (collect skipped: ' + JSON.stringify(collect) + ')');
+}
+
+// 3b. облачко с фразой не перекрывает девушку (в т.ч. когда Богдан вплотную)
+const bubble = await page.evaluate(async () => {
+  const sim = window.__game.sim;
+  if (sim.state !== 'run') return { skip: true, state: sim.state };
+  const ovOf = (st) => {
+    const b = st.bubble;
+    const gb = { x: st.girl.x - 26, y: st.girl.y - 156, w: 52, h: 164 };
+    const ov = !!b && b.x < gb.x + gb.w && b.x + b.w > gb.x && b.y < gb.y + gb.h && b.y + b.h > gb.y;
+    return { b, ov };
+  };
+  sim.girl.x = 195; sim.girl.y = 430; sim.girl.vx = 0; sim.girl.vy = 0;
+  sim.chaser.x = 195; sim.chaser.y = 610;
+  sim.chaser.shoutText = 'Щас догоню!';
+  sim.chaser.shoutT0 = sim.time;
+  sim.chaser.shoutUntil = sim.time + 5;
+  await new Promise((r) => setTimeout(r, 160));
+  const a = ovOf(window.__state());
+  sim.chaser.x = 195; sim.chaser.y = 520;
+  sim.chaser.shoutUntil = sim.time + 5;
+  await new Promise((r) => setTimeout(r, 120));
+  const b = ovOf(window.__state());
+  return { skip: false, a, b, state: sim.state };
+});
+if (!bubble.skip) {
+  ok('shout bubble is drawn', bubble.a.b !== null && bubble.b.b !== null, JSON.stringify(bubble.a.b));
+  ok('bubble does not cover the girl', bubble.a.ov === false && bubble.b.ov === false,
+    JSON.stringify({ a: bubble.a, b: bubble.b }));
+} else {
+  console.log('  (bubble skipped: ' + JSON.stringify(bubble) + ')');
 }
 
 // 4. поимка: ставим Богдана вплотную
 const caught = await page.evaluate(async () => {
   const sim = window.__game.sim;
   sim.chaser.x = sim.girl.x; sim.chaser.y = sim.girl.y + 20;
-  await new Promise((r) => setTimeout(r, 1000));
+  await new Promise((r) => setTimeout(r, 1200));
   return {
     state: window.__state(),
+    simCaughtAt: sim.caughtAt, simCount: sim.count, simScore: sim.score,
     title: document.querySelector('#caught h2') ? document.querySelector('#caught h2').textContent.replace(/\s+/g, ' ').trim() : '',
     time: document.getElementById('c-time').textContent,
     count: document.getElementById('c-count').textContent,
     score: document.getElementById('c-score').textContent,
+    best: document.getElementById('c-best').textContent.replace(/\s+/g, ' ').trim(),
+    bestSub: document.getElementById('c-best-sub').textContent,
+    shareHidden: document.getElementById('btn-share').hidden,
     line: sim.chaser.shoutText
   };
 });
@@ -143,6 +201,14 @@ ok('caught by Bogdan', caught.state.mode === 'caught' && caught.state.caughtShow
 ok('catch line is «Попалась, грязнулька!»', caught.line === 'Попалась, грязнулька!' && caught.title.includes('ПОПАЛАСЬ') && caught.title.includes('ГРЯЗНУЛЬКА'),
   caught.line + ' / ' + caught.title);
 ok('caught card shows stats', /\d:\d\d/.test(caught.time) && caught.count !== '' && caught.score !== '', JSON.stringify([caught.time, caught.count, caught.score]));
+{
+  const sec = Math.max(0, Math.floor(caught.simCaughtAt));
+  const expTime = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  ok('card numbers settled to real stats', caught.time === expTime && caught.count === String(caught.simCount) && caught.score === String(caught.simScore),
+    JSON.stringify({ shown: [caught.time, caught.count, caught.score], real: [expTime, caught.simCount, caught.simScore] }));
+}
+ok('new record badge is shown', caught.best.includes('Новый рекорд!'), caught.best);
+ok('share button is available', caught.shareHidden === false);
 await page.screenshot({ path: path.join(OUT, '03-caught.png') });
 
 // 5. «Ещё раз»
@@ -150,10 +216,11 @@ const again = await page.evaluate(async () => {
   document.getElementById('btn-again').click();
   await new Promise((r) => setTimeout(r, 250));
   const s = window.__state();
-  return { mode: s.mode, caughtShown: s.caughtShown, count: s.count, score: s.score, time: s.time };
+  return { mode: s.mode, caughtShown: s.caughtShown, count: s.count, score: s.score, time: s.time, combo: s.combo };
 });
 ok('«Ещё раз» restarts clean', again.mode === 'run' && again.caughtShown === false && again.count === 0 && again.score === 0 && again.time < 1,
   JSON.stringify(again));
+ok('combo resets on restart', again.combo === 0, again.combo);
 
 // 6. resize (как на iPhone: событие без смены размера)
 const rz = await page.evaluate(async () => {
@@ -167,6 +234,17 @@ const rz = await page.evaluate(async () => {
 });
 ok('after resize world is still drawn', rz.px[0] + rz.px[1] + rz.px[2] > 60, JSON.stringify(rz.px));
 ok('no in-page error overlay', rz.err === false);
+
+// 7. после перезагрузки личный рекорд виден на старте
+await page.reload({ waitUntil: 'load' });
+await page.waitForTimeout(500);
+const rec = await page.evaluate(() => {
+  const el = document.getElementById('start-best');
+  return { hidden: el ? el.hidden : null, text: el ? el.textContent : '', best: localStorage.getItem('bogdan-best'), score: localStorage.getItem('bogdan-best-score') };
+});
+ok('start screen shows personal record', rec.hidden === false && rec.text.includes('Личный рекорд') && parseFloat(rec.best) > 0,
+  JSON.stringify(rec));
+
 ok('no console/page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 
 await browser.close();
