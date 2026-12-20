@@ -7,7 +7,7 @@
 | Репозиторий | `woody07102003-spec/bogdan` (public) |
 | Хостинг | GitHub Pages, workflow `.github/workflows/pages.yml` (`build_type=workflow`) |
 | Ветка | `main`, статика в корне, `.nojekyll` есть |
-| Кеш | `sw.js` версия `bogdan-v3`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
+| Кеш | `sw.js` версия `bogdan-v4`, network-first `cache: 'reload'`; при изменении файлов поднимать `VERSION` |
 
 ## Как выкатить изменение
 
@@ -36,3 +36,5 @@ Safari → `https://woody07102003-spec.github.io/bogdan/` → «Поделить
   совпадают с реальными, «Новый рекорд!» и «Поделиться» на месте, рекорд виден на старте после reload).
 - Live: `index.html` 200, `assets/bogdan-photo.png` 200, `src/core.js` 200, `sw.js` содержит `bogdan-v3`,
   в `src/main.js` есть `buildBackground` и `placeBubble` (последний коммит).
+- 2026-12-20 (вечер: мир ×1.6 + камера, ноги Богдана, девушка по референсу): `node tools/test_core.js` — 58/58,
+  `node tools/web_check.mjs` — 30/30 (добавлены проверки «мир больше экрана», «камера едет за девушкой»).

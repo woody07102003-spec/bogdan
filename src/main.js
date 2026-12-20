@@ -29,6 +29,9 @@
   var canvas = document.getElementById('game');
   var ctx = canvas.getContext('2d');
   var W = 390, H = 844, DPR = 1;
+  var WORLD_SCALE = 1.6;      // мир в 1.6 раза больше экрана в каждую сторону (площадь ×2.56)
+  var WW = 624, WH = 1350;    // размеры мира в «мировых» пикселях
+  var cam = { x: 0, y: 0 };   // левый верхний угол видимой области (камера ходит за девушкой)
   var safe = { top: 0, bottom: 0 };
 
   var GIRL_S = 1.02;         // масштаб спрайта девушки (~151 px)
@@ -92,6 +95,8 @@
   function resize() {
     W = Math.max(300, canvas.clientWidth || window.innerWidth);
     H = Math.max(480, canvas.clientHeight || window.innerHeight);
+    WW = Math.round(W * WORLD_SCALE);
+    WH = Math.round(H * WORLD_SCALE);
     DPR = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
@@ -99,7 +104,7 @@
     bgCanvas = null;                      // пересобрать фон под новый размер
     safe = readSafe();
     if (sim) {
-      sim.w = W; sim.h = H; sim.safe = safe;
+      sim.w = WW; sim.h = WH; sim.safe = { top: 0, bottom: 0 };
       Core.clampToBounds(sim, sim.girl);
       Core.clampToBounds(sim, sim.chaser);
     }
@@ -118,6 +123,15 @@
     ctx.arcTo(x, y + h, x, y, r);
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
+  }
+  function capsule(x0, y0, x1, y1, w, col) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
   }
   function star(x, y, r, col, alpha) {
     ctx.save();
@@ -141,11 +155,11 @@
   function parkPath(g, kind) {
     g.beginPath();
     if (kind === 'h') {
-      g.moveTo(-30, H * 0.28);
-      g.bezierCurveTo(W * 0.30, H * 0.34, W * 0.64, H * 0.52, W + 30, H * 0.60);
+      g.moveTo(-30, WH * 0.28);
+      g.bezierCurveTo(WW * 0.30, WH * 0.34, WW * 0.64, WH * 0.52, WW + 30, WH * 0.60);
     } else {
-      g.moveTo(W * 0.68, -30);
-      g.bezierCurveTo(W * 0.58, H * 0.34, W * 0.30, H * 0.62, W * 0.34, H + 30);
+      g.moveTo(WW * 0.68, -30);
+      g.bezierCurveTo(WW * 0.58, WH * 0.34, WW * 0.30, WH * 0.62, WW * 0.34, WH + 30);
     }
   }
   function strokeParkPath(g, width, col) {
@@ -156,18 +170,18 @@
   // фон статичный — рисуем один раз в offscreen и пересобираем на resize
   function buildBackground() {
     var c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(W * DPR));
-    c.height = Math.max(1, Math.round(H * DPR));
+    c.width = Math.max(1, Math.round(WW * DPR));
+    c.height = Math.max(1, Math.round(WH * DPR));
     var g = c.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
 
     // тёплая бумага-основа
-    var bgGrad = g.createLinearGradient(0, 0, 0, H);
+    var bgGrad = g.createLinearGradient(0, 0, 0, WH);
     bgGrad.addColorStop(0, '#f8f1e6');
     bgGrad.addColorStop(0.5, '#f3eadc');
     bgGrad.addColorStop(1, '#eddfcd');
     g.fillStyle = bgGrad;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, WW, WH);
 
     // мягкие лужайки для глубины
     var lawn = [
@@ -176,14 +190,14 @@
       [0.48, 0.94, 0.62, 'rgba(186, 204, 148, 0.16)'],
       [0.80, 0.08, 0.46, 'rgba(255, 246, 226, 0.55)']
     ];
-    var R = Math.max(W, H);
+    var R = Math.max(WW, WH);
     for (var li = 0; li < lawn.length; li++) {
       var L = lawn[li];
-      var lg0 = g.createRadialGradient(L[0] * W, L[1] * H, 4, L[0] * W, L[1] * H, L[2] * R);
+      var lg0 = g.createRadialGradient(L[0] * WW, L[1] * WH, 4, L[0] * WW, L[1] * WH, L[2] * R);
       lg0.addColorStop(0, L[3]);
       lg0.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = lg0;
-      g.fillRect(0, 0, W, H);
+      g.fillRect(0, 0, WW, WH);
     }
 
     // две пересекающиеся дорожки со «шагами» по центру
@@ -206,7 +220,7 @@
     for (var ti = 0; ti < tufts.length; ti++) {
       var tf = tufts[ti];
       g.save();
-      g.translate(tf.fx * W, tf.fy * H);
+      g.translate(tf.fx * WW, tf.fy * WH);
       g.rotate(tf.rot);
       g.strokeStyle = 'rgba(126, 156, 104, ' + tf.a.toFixed(3) + ')';
       g.lineWidth = 1.3;
@@ -221,11 +235,11 @@
       var df = daisies[di];
       g.fillStyle = df.col;
       g.beginPath();
-      g.arc(df.fx * W, df.fy * H, df.r, 0, 6.2832);
+      g.arc(df.fx * WW, df.fy * WH, df.r, 0, 6.2832);
       g.fill();
       g.fillStyle = 'rgba(232, 165, 46, 0.65)';
       g.beginPath();
-      g.arc(df.fx * W, df.fy * H, df.r * 0.42, 0, 6.2832);
+      g.arc(df.fx * WW, df.fy * WH, df.r * 0.42, 0, 6.2832);
       g.fill();
     }
     g.restore();
@@ -234,7 +248,7 @@
     for (var i = 0; i < petals.length; i++) {
       var p = petals[i];
       g.save();
-      g.translate(p.fx * W, p.fy * H);
+      g.translate(p.fx * WW, p.fy * WH);
       g.rotate(p.rot);
       g.fillStyle = p.col;
       g.beginPath();
@@ -244,24 +258,24 @@
     }
 
     // тёплый свет сверху-слева
-    var lg = g.createRadialGradient(W * 0.2, H * 0.12, 10, W * 0.3, H * 0.25, Math.max(W, H) * 0.9);
+    var lg = g.createRadialGradient(WW * 0.2, WH * 0.12, 10, WW * 0.3, WH * 0.25, Math.max(WW, WH) * 0.9);
     lg.addColorStop(0, 'rgba(255, 250, 238, 0.72)');
     lg.addColorStop(1, 'rgba(255, 250, 238, 0)');
     g.fillStyle = lg;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, WW, WH);
 
     // винье́тка
-    var vg = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.85);
+    var vg = g.createRadialGradient(WW / 2, WH * 0.45, Math.min(WW, WH) * 0.35, WW / 2, WH * 0.5, Math.max(WW, WH) * 0.85);
     vg.addColorStop(0, 'rgba(120, 85, 55, 0)');
     vg.addColorStop(1, 'rgba(120, 85, 55, 0.14)');
     g.fillStyle = vg;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, WW, WH);
 
     return c;
   }
   function drawBackground(t) {
     if (!bgCanvas) bgCanvas = buildBackground();
-    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    ctx.drawImage(bgCanvas, 0, 0, WW, WH);
   }
 
   // ---------- препятствия ----------
@@ -528,9 +542,43 @@
     ctx.restore();
   }
 
-  // ---------- Богдан (фотка-вырезка): бег-подпрыгивание, ускоряется вблизи ----------
+  // ---------- Богдан (фотка-вырезка + дорисованные ноги): бег-подпрыгивание, ускоряется вблизи ----------
   var bog = { phase: 0, close: 0 };
   var bubbleInfo = null;
+  var BOGDAN_LEGS = 92;                  // дорисованные ноги ниже вырезки (брюки + ботинки)
+  var BOGDAN_TOTAL = BOGDAN_H + BOGDAN_LEGS;
+
+  // ноги: две штанины тёмных брюк + ботинки; в беге машут в противофазе
+  function drawBogdanLegs(ph, moving) {
+    function leg(side, swing) {
+      var sw = moving ? Math.sin(swing) : (side < 0 ? 0.16 : -0.16);
+      var liftK = moving ? Math.max(0, Math.cos(swing)) : 0;
+      var hipX = side * 8.4;
+      var hipY = -BOGDAN_LEGS - 8;                 // начало штанин уходит под фото — без стыка
+      var footX = hipX + side * 0.8 + sw * 10;
+      var footY = -Math.max(0, sw) * 8 - liftK * 7;
+      var kneeX = hipX + side * 1.2 + sw * 5;
+      var kneeY = (hipY + footY) * 0.5 + 1 - liftK * 4;
+      capsule(hipX, hipY, kneeX, kneeY, 16.2, '#15141a');
+      capsule(kneeX, kneeY, footX, footY - 2, 12.4, '#18171d');
+      // блик по штанине
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      capsule(hipX - side * 2.6, hipY, kneeX - side * 2.6, kneeY, 2.2, '#2c2a36');
+      ctx.restore();
+      // ботинок
+      ctx.fillStyle = '#0c0c10';
+      ctx.beginPath();
+      ctx.ellipse(footX + side * 1.6, footY + 1.8, 9.4, 4.6, 0, 0, 6.2832);
+      ctx.fill();
+      ctx.fillStyle = '#2b2a35';
+      ctx.beginPath();
+      ctx.ellipse(footX + side * 1.6, footY + 4.0, 8.6, 1.6, 0, 0, 6.2832);
+      ctx.fill();
+    }
+    leg(-1, ph);
+    leg(1, ph + Math.PI);
+  }
 
   function drawBogdan(t, moved) {
     var c = sim.chaser;
@@ -550,14 +598,15 @@
     ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 14 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
 
     ctx.save();
-    ctx.translate(c.x, c.y + 6);
+    ctx.translate(c.x, c.y + 6 - hop);
     ctx.rotate(wob);
     ctx.scale(1 + sq, 1 - sq);
+    drawBogdanLegs(ph, moved);
     if (spriteReady) {
-      ctx.drawImage(photo, -w / 2, -hgt - hop, w, hgt);
+      ctx.drawImage(photo, -w / 2, -hgt - BOGDAN_LEGS, w, hgt);
     } else {
       ctx.fillStyle = '#2b2320';
-      rr(-w / 2, -hgt - hop, w, hgt, 12); ctx.fill();
+      rr(-w / 2, -hgt - BOGDAN_LEGS, w, hgt, 12); ctx.fill();
     }
     ctx.restore();
   }
@@ -575,25 +624,27 @@
     var bwc = Math.min(W - 16, tw + 26), bhc = 36;
     var ch = sim.chaser, g = sim.girl;
     var gb = { x: g.x - GIRL_BOX_W / 2, y: g.y - GIRL_BOX_H, w: GIRL_BOX_W, h: GIRL_BOX_H + 8 };
-    var minY = 8;
-    var maxY = H - bhc - 8 - (safe.bottom || 0);
+    // кандидаты — в мировых координатах, но обязаны попасть в видимую область (камера)
+    var vx0 = cam.x + 8, vx1 = cam.x + W - 8;
+    var vy0 = cam.y + 8, vy1 = cam.y + H - bhc - 8;
+    var midY = ch.y - BOGDAN_TOTAL * 0.55;
     var cands = [
-      { x: ch.x - bwc / 2, y: ch.y - BOGDAN_H - 18 - bhc, tail: 'bottom' },   // над головой
-      { x: ch.x - bwc / 2, y: ch.y + 54, tail: 'top' },                        // под ногами
-      { x: ch.x + 34, y: ch.y - 132 - bhc / 2, tail: 'left' },                 // справа
-      { x: ch.x - 34 - bwc, y: ch.y - 132 - bhc / 2, tail: 'right' }           // слева
+      { x: ch.x - bwc / 2, y: ch.y - BOGDAN_TOTAL - 18 - bhc, tail: 'bottom' }, // над головой
+      { x: ch.x - bwc / 2, y: ch.y + 44, tail: 'top' },                         // под ногами
+      { x: ch.x + 34, y: midY - bhc / 2, tail: 'left' },                        // справа
+      { x: ch.x - 34 - bwc, y: midY - bhc / 2, tail: 'right' }                  // слева
     ];
     for (var i = 0; i < cands.length; i++) {
       var c = cands[i];
-      if (c.x < 8 || c.x + bwc > W - 8 || c.y < minY || c.y > maxY) continue;
+      if (c.x < vx0 || c.x + bwc > vx1 || c.y < vy0 || c.y > vy1) continue;
       var body = { x: c.x - 3, y: c.y - 3, w: bwc + 6, h: bhc + 6 };
       if (rectsOverlap(body, gb)) continue;
       return { x: c.x, y: c.y, w: bwc, h: bhc, tail: c.tail };
     }
-    // запасной вариант: сверху, прижато к экрану и подальше от девушки
+    // запасной вариант: сверху, прижато к видимой области и подальше от девушки
     var c0 = cands[0];
-    var fx = Math.max(8, Math.min(W - bwc - 8, c0.x));
-    var fy = Math.max(minY, Math.min(maxY, c0.y));
+    var fx = Math.max(vx0, Math.min(vx1 - bwc, c0.x));
+    var fy = Math.max(vy0, Math.min(vy1, c0.y));
     return { x: fx, y: fy, w: bwc, h: bhc, tail: 'bottom' };
   }
   function drawBubble(r, text, alpha) {
@@ -611,7 +662,7 @@
     ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
     // хвостик в сторону Богдана
     var tailX = Math.max(r.x + 16, Math.min(r.x + r.w - 16, ch.x));
-    var tailY = Math.max(r.y + 16, Math.min(r.y + r.h - 16, ch.y - 122));
+    var tailY = Math.max(r.y + 16, Math.min(r.y + r.h - 16, ch.y - BOGDAN_TOTAL * 0.5));
     ctx.beginPath();
     if (r.tail === 'bottom') {
       ctx.moveTo(tailX - 8, r.y + r.h - 1);
@@ -804,12 +855,17 @@
     }
     if (shake > 0) shake = Math.max(0, shake - dt);
 
+    // камера: держим девушку в центре экрана, не выходя за границы мира
+    cam.x = Math.max(0, Math.min(WW - W, sim.girl.x - W / 2));
+    cam.y = Math.max(0, Math.min(WH - H, sim.girl.y - H / 2));
+
     // --- рендер ---
     ctx.save();
     if (shake > 0) {
       var sh = shake / 0.28 * 6;
       ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     }
+    ctx.translate(-cam.x, -cam.y);
     drawBackground(gt);
     drawObstacles(gt);
 
@@ -843,8 +899,8 @@
     }
 
     drawFx();
-    drawJoystick();
     ctx.restore();
+    drawJoystick();
 
     updateHud();
   }
@@ -984,7 +1040,7 @@
     elCaught.hidden = true;
     clearJoy();
     Core.reset(sim);
-    sim.w = W; sim.h = H; sim.safe = safe;
+    sim.w = WW; sim.h = WH;
     rig = G.createRig();
     particles = []; popups = [];
     shake = 0; bog.phase = 0; bog.close = 0; bubbleInfo = null;
@@ -1038,7 +1094,7 @@
 
   // ---------- init ----------
   resize();
-  sim = Core.createSim({ w: W, h: H, safe: safe, headPad: HEAD_PAD });
+  sim = Core.createSim({ w: WW, h: WH, safe: { top: 0, bottom: 0 }, headPad: HEAD_PAD });
   elHintEl.textContent = 'Тяни пальцем в любом месте — беги';
   showStartBest();
 
@@ -1066,7 +1122,9 @@
       bubble: bubbleInfo ? { x: bubbleInfo.x, y: bubbleInfo.y, w: bubbleInfo.w, h: bubbleInfo.h } : null,
       bogdan: { phase: bog.phase, close: bog.close },
       caughtShown: !elCaught.hidden, startShown: !elStart.hidden,
-      w: W, h: H
+      w: W, h: H,
+      world: { w: WW, h: WH, scale: WORLD_SCALE },
+      cam: { x: cam.x, y: cam.y }
     };
   };
   window.__game = {

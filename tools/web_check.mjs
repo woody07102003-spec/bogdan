@@ -101,6 +101,10 @@ ok('start button starts the run', gesture.s0.mode === 'run' && gesture.s0.startS
 ok('joystick drag moves the girl', Math.hypot(gesture.s1.girl.x - gesture.s0.girl.x, gesture.s1.girl.y - gesture.s0.girl.y) > 40,
   (gesture.s1.girl.x - gesture.s0.girl.x).toFixed(1) + ',' + (gesture.s1.girl.y - gesture.s0.girl.y).toFixed(1));
 ok('girl run cycle is active', gesture.s1.girl.moving === 1);
+ok('world is bigger than the screen', gesture.s1.world && gesture.s1.world.w > gesture.s1.w && gesture.s1.world.h > gesture.s1.h,
+  JSON.stringify(gesture.s1.world));
+ok('camera scrolls after the girl', gesture.s1.cam.x !== gesture.s0.cam.x || gesture.s1.cam.y !== gesture.s0.cam.y,
+  JSON.stringify([gesture.s0.cam, gesture.s1.cam]));
 ok('bust jiggle spring is alive', gesture.jy.some((v) => Math.abs(v) > 0.8), gesture.jy.map((v) => v.toFixed(2)).join(','));
 ok('chaser starts moving after grace', Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y) > 20,
   Math.hypot(gesture.s2.chaser.x - gesture.s0.chaser.x, gesture.s2.chaser.y - gesture.s0.chaser.y).toFixed(1));

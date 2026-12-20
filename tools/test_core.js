@@ -231,5 +231,18 @@ function ok(name, cond, extra) {
   ok('bounds sane with insets', b.b > b.t + 200, JSON.stringify(b));
 }
 
+// --- большой мир: масштабирование препятствий/украшений и старт Богдана ---
+{
+  const big = Core.createSim({ w: 624, h: 1350, rng: lcg(31), headPad: 158 });
+  ok('big world generates more obstacles', big.obstacles.length >= 8, big.obstacles.length);
+  ok('small world keeps 4 obstacles', Core.createSim({ w: 390, h: 844, rng: lcg(32) }).obstacles.length === 4);
+  ok('big world item cap scales with area', Core.itemMax(big) > Core.K.ITEM_MAX, Core.itemMax(big));
+  ok('chaser starts ~360 px below girl in big world', Math.abs((big.chaser.y - big.girl.y) - 360) < 1,
+    (big.chaser.y - big.girl.y).toFixed(1));
+  ok('girl starts mid-world horizontally', Math.abs(big.girl.x - big.w / 2) < 1, big.girl.x);
+  const bb = Core.bounds(big);
+  ok('big world bounds span the world', bb.b - bb.t > 900 && bb.r - bb.l > 500, JSON.stringify(bb));
+}
+
 console.log('\n==== ' + pass + ' passed, ' + fail + ' failed ====');
 process.exit(fail ? 1 : 0);

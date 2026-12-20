@@ -80,8 +80,18 @@
   }
 
   // ---- препятствия (клумбы/колонны): круги, детерминированы rng ----
+  // сколько препятствий нужно полю: 4 на 390×844, больше — пропорционально площади мира
+  function obstaclesNeed(s) {
+    return Math.max(4, Math.round(s.w * s.h / (390 * 844) * 4));
+  }
+
+  // сколько украшений может лежать одновременно: 5 на 390×844, в большем мире — больше
+  function itemMax(s) {
+    return Math.max(K.ITEM_MAX, Math.round(K.ITEM_MAX * (s.w * s.h) / (390 * 844)));
+  }
+
   function makeObstacles(s) {
-    var b = bounds(s), out = [], need = 4;
+    var b = bounds(s), out = [], need = obstaclesNeed(s);
     var kinds = ['bed', 'column', 'bed', 'column', 'bed'];
     for (var n = 0; n < 150 && out.length < need; n++) {
       var r = rngRange(s.rng, 26, 42);
@@ -126,7 +136,7 @@
   }
 
   function spawnItem(s, force) {
-    if (!force && s.items.length >= K.ITEM_MAX) return null;
+    if (!force && s.items.length >= itemMax(s)) return null;
     var b = bounds(s), try_ = K.SPAWN_TRIES;
     for (var n = 0; n < try_; n++) {
       var x = rngRange(s.rng, b.l + 14, b.r - 14);
@@ -188,7 +198,9 @@
     s.combo = 0; s.comboT = 0; s.comboBest = 0;
     s.girl.x = s.w / 2; s.girl.y = Math.round(s.h * 0.40);
     s.girl.vx = 0; s.girl.vy = 0; s.girl.moving = 0; s.girl.runT = 0;
-    s.chaser.x = s.w / 2; s.chaser.y = Math.round(s.h * 0.82);
+    s.chaser.x = s.w / 2;
+    // в большом мире Богдан стартует не «в конце мира», а на прежнем отрыве (~360 px ниже девушки)
+    s.chaser.y = Math.min(Math.round(s.h * 0.82), s.girl.y + 360);
     s.chaser.shoutUntil = 0; s.chaser.shoutText = ''; s.chaser.shoutT0 = 0;
     s.obstacles = makeObstacles(s);
     // начальные украшения
@@ -346,6 +358,7 @@
     K: K, ITEMS: ITEMS, ITEM_WEIGHTS: ITEM_WEIGHTS, SHOUTS: SHOUTS, CATCH_LINE: CATCH_LINE,
     createSim: createSim, reset: reset, start: start, step: step,
     botInput: botInput, bounds: bounds, clampToBounds: clampToBounds,
-    chaserSpeed: chaserSpeed, spawnItem: spawnItem
+    chaserSpeed: chaserSpeed, spawnItem: spawnItem,
+    obstaclesNeed: obstaclesNeed, itemMax: itemMax
   };
 });
