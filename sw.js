@@ -1,5 +1,5 @@
 /* service worker: network-first со сбросом HTTP-кеша (Pages отдаёт max-age=600) */
-const VERSION = 'bogdan-v1';
+const VERSION = 'bogdan-v2';
 const PRECACHE = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const PRECACHE = [
   './assets/icon-180.png',
   './assets/icon-512.png',
   './assets/bogdan-photo.png',
+  './assets/bogdan-club.jpg',
   './src/core.js',
   './src/girl.js',
   './src/main.js',

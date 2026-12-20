@@ -55,9 +55,14 @@ node tools/web_check.mjs                            # 18 проверок в hea
 
 ## Фото Богдана
 
-`assets/bogdan-photo.png` вырезан из присланного фото (u2netp + trim по alpha, см. скилл
-`phone-web-game` → `references/photo-cutout.md`), оригинал-спрайт лежит в `~/Рабочий стол/Photos-prank/`.
-В игре он не зеркалится: качание + подпрыгивание + тень. Нарисованной альтернативы нет.
+Все присланные в TG фото лежат в `~/Рабочий стол/Photos-prank/` (вне репо):
+`bogdan-rooftop.jpg` (крыша, ночной город), `bogdan-club.jpg` (клуб: очки + бокал),
+`bogdan-lake.jpg` (озеро, пальмы); вырезки u2netp: `cutout-rooftop.png`, `cutout-lake.png`.
+В игре:
+- `assets/bogdan-photo.png` — вырезка с крыши (u2netp + trim, 209×512), это догоняющий Богдан; не зеркалится.
+- `assets/bogdan-club.jpg` — клубное фото (900×1200, q84), карточка поимки. Вырезка из него плохая
+  (тёмная рубашка сливается с синим светом клуба → дыры), поэтому в карточке прямоугольник с
+  `object-fit: cover`. Оригиналы — в `Photos-prank/`.
 
 ## Статус
 
