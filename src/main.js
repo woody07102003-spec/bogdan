@@ -548,50 +548,149 @@
   var BOGDAN_LEGS = 92;                  // дорисованные ноги ниже вырезки (брюки + ботинки)
   var BOGDAN_TOTAL = BOGDAN_H + BOGDAN_LEGS;
 
-  // ноги: две штанины тёмных брюк + ботинки; в беге машут в противофазе
+  // ноги: тёмные брюки (продолжение штанин с фото) + ботинки; в беге по очереди поднимают колено
   function drawBogdanLegs(ph, moving) {
-    // Ноги анфас: поднимается по очереди то одна, то другая (колено вверх), без перекреста.
-    // Штанина — сужающийся силуэт (бедро шире, к щиколотке уже), ботинок с носком.
+    // Палитра тёплая тёмная (не сине-серая); у среза фото — почти чёрный, как штанины на фото.
+    var C_PANT_HI = '#4d3c2f', C_PANT_SH = '#030202';
+    var C_BOOT = '#15100d', C_BOOT_HI = '#5e4a39', C_SOLE = '#6e5843', C_CUFF = '#2b211a';
+    var CX = 1.1;                              // центр фигуры на фото чуть смещён вправо
+
     function leg(side, lift) {
       lift = moving ? Math.max(0, Math.min(1, lift)) : 0;
-      var hipX = side * 8.4;
-      var hipY = -BOGDAN_LEGS - 10;             // начало штанин уходит под фото — без стыка
-      var ankX = hipX + side * 0.5 + lift * side * 0.8;
-      var ankY = -2.0 - lift * 16;               // поднятая нога короче
-      var kneeX = hipX + side * (0.9 + lift * 1.2);
-      var kneeY = (hipY + ankY) * 0.5 - lift * 3;
-      // силуэт штанины: ширина у бедра 8.0, у колена 6.2, у щиколотки 5.4
-      var hipW = 8.0, kneeW = 6.2, ankW = 5.4;
-      ctx.fillStyle = '#141319';
+      // Срез фото (y=-92) приходится на бёдра: продолжаем штанины фото (центры ±19.5, полуширина ~10.8),
+      // ниже колени сходятся к щиколоткам — симметрично относительно CX.
+      var hipX = CX + side * 19.5;
+      var hipY = -BOGDAN_LEGS - 2.0;            // верх уходит под фото — стык не виден
+      var hipW = 10.8;
+      // В беге бедро укорачивается (колено выше), колено выдвигается наружу и становится шире,
+      // голень уходит наискось внутрь к щиколотке, стопа под корпусом — читается сгиб, а не «телескоп».
+      var kneeX = CX + side * (17.3 + lift * 3.2);
+      var kneeY = -53.0 - lift * 17.0;
+      var kneeW = 8.8 + lift * 2.4;
+      var ankX = CX + side * (15.4 - lift * 3.0);
+      var ankY = -15.0 - lift * 16.0;
+      var ankW = 6.8;
+
+      // Штанина: широкая у бедра, сужается через колено к щиколотке.
+      // У самого среза — тон фото (почти чёрный), ниже плавно переходит в тёплый уголь.
+      var pg = ctx.createLinearGradient(0, -BOGDAN_LEGS, 0, -10);
+      pg.addColorStop(0, '#030303');
+      pg.addColorStop(0.18, '#0b0908');
+      pg.addColorStop(0.55, '#1c1613');
+      pg.addColorStop(1, '#15110e');
+      ctx.fillStyle = pg;
       ctx.beginPath();
-      ctx.moveTo(hipX - hipW, hipY);
-      ctx.quadraticCurveTo(kneeX - kneeW, kneeY - 8, kneeX - kneeW, kneeY);
-      ctx.quadraticCurveTo(kneeX - kneeW + 0.4, kneeY + 10, ankX - ankW, ankY);
-      ctx.lineTo(ankX + ankW, ankY);
-      ctx.quadraticCurveTo(kneeX + kneeW - 0.4, kneeY + 10, kneeX + kneeW, kneeY);
-      ctx.quadraticCurveTo(kneeX + kneeW, kneeY - 8, hipX + hipW, hipY);
+      ctx.moveTo(hipX + side * hipW, hipY);
+      ctx.quadraticCurveTo(kneeX + side * kneeW, kneeY - 16, kneeX + side * kneeW, kneeY);
+      ctx.quadraticCurveTo(ankX + side * (ankW + 0.9), kneeY + 17, ankX + side * ankW, ankY - 1);
+      ctx.lineTo(ankX - side * ankW, ankY - 1);
+      ctx.quadraticCurveTo(kneeX - side * (kneeW + 0.2), kneeY + 17, kneeX - side * kneeW, kneeY);
+      ctx.quadraticCurveTo(kneeX - side * kneeW, kneeY - 16, hipX - side * hipW, hipY);
       ctx.closePath();
       ctx.fill();
-      // мягкий боковой блик
+
+      // Тень по внутреннему шву, тёплый блик по внешней стороне и короткая складка под коленом.
       ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.strokeStyle = '#2c2a36';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = C_PANT_SH;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(kneeX - side * (kneeW - 1.6), kneeY + 5);
+      ctx.quadraticCurveTo(ankX - side * (ankW - 1.7), kneeY + 21, ankX - side * (ankW - 1.7), ankY);
+      ctx.stroke();
+      // блик идёт по бедру и по голени отдельно — прерывается на колене
+      ctx.strokeStyle = C_PANT_HI;
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.moveTo(hipX + side * 4.2, -76);
+      ctx.quadraticCurveTo(kneeX + side * 3.6, kneeY - 16, kneeX + side * 3.8, kneeY - 8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(kneeX + side * 3.0, kneeY + 10);
+      ctx.quadraticCurveTo(ankX + side * 2.6, kneeY + 22, ankX + side * 2.4, ankY + 2);
+      ctx.stroke();
+      // тень под коленом — отделяет колено от голени
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.globalAlpha = 0.55 + 0.45 * lift;
+      ctx.lineWidth = 1.8 + 0.4 * lift;
+      ctx.beginPath();
+      ctx.moveTo(kneeX - side * (kneeW * 0.75), kneeY + 4.6);
+      ctx.quadraticCurveTo(kneeX + side * 0.6, kneeY + 8.4, kneeX + side * (kneeW * 0.75), kneeY + 4.2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Ботинок + манжета: в беге стопа слегка «провисает» носком вниз.
+      ctx.save();
+      ctx.translate(ankX, ankY);
+      ctx.rotate(side * lift * 0.32);
+      ctx.translate(-ankX, -ankY);
+
+      // Ботинок: голенище у манжеты, округлый носок наружу, подошва и шнуровка.
+      var bTop = ankY + 2.0;
+      var bBot = ankY + 16.0;
+      var bInTop = ankX - side * 6.6;
+      var bOutTop = ankX + side * 6.4;
+      var toe = ankX + side * 14.0;
+      ctx.fillStyle = C_BOOT;
+      ctx.beginPath();
+      ctx.moveTo(bInTop, bTop);
+      ctx.lineTo(bInTop - side * 0.6, ankY + 9.6);
+      ctx.quadraticCurveTo(ankX - side * 7.6, bBot, ankX - side * 2.8, bBot);
+      ctx.lineTo(ankX + side * 7.6, bBot);
+      ctx.quadraticCurveTo(toe + side * 0.4, bBot - 0.2, toe, ankY + 11.0);
+      ctx.quadraticCurveTo(toe + side * 0.4, ankY + 7.2, ankX + side * 9.0, ankY + 6.2);
+      ctx.lineTo(bOutTop, bTop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.save();
+      // блик по верху носка
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = C_BOOT_HI;
       ctx.lineWidth = 2.0;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(hipX - side * 3.2, hipY + 8);
-      ctx.quadraticCurveTo(kneeX - side * 2.6, kneeY, ankX - side * 2.2, ankY - 3);
+      ctx.moveTo(ankX + side * 2.4, ankY + 5.2);
+      ctx.quadraticCurveTo(ankX + side * 8.6, ankY + 6.2, ankX + side * 11.6, ankY + 9.2);
+      ctx.stroke();
+      // шнуровка / складка на подъёме
+      ctx.strokeStyle = '#4a3a2d';
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(ankX - side * 3.6, ankY + 5.0);
+      ctx.lineTo(ankX + side * 3.8, ankY + 4.4);
+      ctx.moveTo(ankX - side * 3.4, ankY + 7.2);
+      ctx.lineTo(ankX + side * 4.4, ankY + 6.8);
       ctx.stroke();
       ctx.restore();
-      // ботинок: носок в сторону центра (носки чуть врозь)
-      ctx.fillStyle = '#0c0c10';
+      // подошва по всей длине стопы + тонкая тень снизу
+      ctx.strokeStyle = C_SOLE;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.ellipse(ankX + side * 1.2, ankY + 2.2, 8.6, 4.4, side * 0.08, 0, 6.2832);
-      ctx.fill();
-      ctx.fillStyle = '#2b2a35';
+      ctx.moveTo(ankX - side * 4.6, bBot - 1.2);
+      ctx.lineTo(ankX + side * 8.2, bBot - 1.2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(ankX + side * 1.2, ankY + 4.4, 7.8, 1.5, side * 0.08, 0, 6.2832);
+      ctx.moveTo(ankX - side * 4.6, bBot + 0.6);
+      ctx.lineTo(ankX + side * 8.0, bBot + 0.6);
+      ctx.stroke();
+      // манжета брюк поверх голенища
+      ctx.fillStyle = C_CUFF;
+      rr(ankX - (ankW + 0.9), ankY - 1.8, (ankW + 0.9) * 2, 5.6, 2.2);
       ctx.fill();
+      // тонкая тень под манжетой отделяет её от ботинка
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ankX - (ankW + 0.4), ankY + 3.6);
+      ctx.lineTo(ankX + (ankW + 0.4), ankY + 3.6);
+      ctx.stroke();
+      ctx.restore();
     }
     leg(-1, Math.sin(ph));
     leg(1, -Math.sin(ph));
@@ -604,15 +703,15 @@
     var speedK = Math.min(1, Core.chaserSpeed(sim) / K.CHASER_CAP);
     var ph = bog.phase, close = bog.close;
     var hop = moved ? Math.abs(Math.sin(ph)) * (3.4 + 4.4 * close + 1.2 * speedK) : 0;
-    var wob = moved ? Math.sin(ph) * (0.05 + 0.03 * close) : Math.sin(t * 2.6) * 0.012;
+    var wob = moved ? Math.sin(ph) * (0.026 + 0.016 * close) : Math.sin(t * 2.6) * 0.012;
     var sq = moved ? Math.sin(ph * 2) * (0.026 + 0.014 * close) : 0;
 
     // тень в два слоя (в прыжке чуть сжимается)
     var shK = 1 - hop / 36;
     ctx.fillStyle = 'rgba(110, 75, 45, 0.20)';
-    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 26 * shK, 9 * shK, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 29 * shK, 9 * shK, 0, 0, 6.2832); ctx.fill();
     ctx.fillStyle = 'rgba(90, 60, 40, 0.16)';
-    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 14 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 16 * shK, 5 * shK, 0, 0, 6.2832); ctx.fill();
 
     ctx.save();
     ctx.translate(c.x, c.y + 6 - hop);
