@@ -550,34 +550,51 @@
 
   // ноги: две штанины тёмных брюк + ботинки; в беге машут в противофазе
   function drawBogdanLegs(ph, moving) {
-    function leg(side, swing) {
-      var sw = moving ? Math.sin(swing) : (side < 0 ? 0.16 : -0.16);
-      var liftK = moving ? Math.max(0, Math.cos(swing)) : 0;
+    // Ноги анфас: поднимается по очереди то одна, то другая (колено вверх), без перекреста.
+    // Штанина — сужающийся силуэт (бедро шире, к щиколотке уже), ботинок с носком.
+    function leg(side, lift) {
+      lift = moving ? Math.max(0, Math.min(1, lift)) : 0;
       var hipX = side * 8.4;
-      var hipY = -BOGDAN_LEGS - 8;                 // начало штанин уходит под фото — без стыка
-      var footX = hipX + side * 0.8 + sw * 10;
-      var footY = -Math.max(0, sw) * 8 - liftK * 7;
-      var kneeX = hipX + side * 1.2 + sw * 5;
-      var kneeY = (hipY + footY) * 0.5 + 1 - liftK * 4;
-      capsule(hipX, hipY, kneeX, kneeY, 16.2, '#15141a');
-      capsule(kneeX, kneeY, footX, footY - 2, 12.4, '#18171d');
-      // блик по штанине
+      var hipY = -BOGDAN_LEGS - 10;             // начало штанин уходит под фото — без стыка
+      var ankX = hipX + side * 0.5 + lift * side * 0.8;
+      var ankY = -2.0 - lift * 16;               // поднятая нога короче
+      var kneeX = hipX + side * (0.9 + lift * 1.2);
+      var kneeY = (hipY + ankY) * 0.5 - lift * 3;
+      // силуэт штанины: ширина у бедра 8.0, у колена 6.2, у щиколотки 5.4
+      var hipW = 8.0, kneeW = 6.2, ankW = 5.4;
+      ctx.fillStyle = '#141319';
+      ctx.beginPath();
+      ctx.moveTo(hipX - hipW, hipY);
+      ctx.quadraticCurveTo(kneeX - kneeW, kneeY - 8, kneeX - kneeW, kneeY);
+      ctx.quadraticCurveTo(kneeX - kneeW + 0.4, kneeY + 10, ankX - ankW, ankY);
+      ctx.lineTo(ankX + ankW, ankY);
+      ctx.quadraticCurveTo(kneeX + kneeW - 0.4, kneeY + 10, kneeX + kneeW, kneeY);
+      ctx.quadraticCurveTo(kneeX + kneeW, kneeY - 8, hipX + hipW, hipY);
+      ctx.closePath();
+      ctx.fill();
+      // мягкий боковой блик
       ctx.save();
-      ctx.globalAlpha = 0.5;
-      capsule(hipX - side * 2.6, hipY, kneeX - side * 2.6, kneeY, 2.2, '#2c2a36');
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = '#2c2a36';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hipX - side * 3.2, hipY + 8);
+      ctx.quadraticCurveTo(kneeX - side * 2.6, kneeY, ankX - side * 2.2, ankY - 3);
+      ctx.stroke();
       ctx.restore();
-      // ботинок
+      // ботинок: носок в сторону центра (носки чуть врозь)
       ctx.fillStyle = '#0c0c10';
       ctx.beginPath();
-      ctx.ellipse(footX + side * 1.6, footY + 1.8, 9.4, 4.6, 0, 0, 6.2832);
+      ctx.ellipse(ankX + side * 1.2, ankY + 2.2, 8.6, 4.4, side * 0.08, 0, 6.2832);
       ctx.fill();
       ctx.fillStyle = '#2b2a35';
       ctx.beginPath();
-      ctx.ellipse(footX + side * 1.6, footY + 4.0, 8.6, 1.6, 0, 0, 6.2832);
+      ctx.ellipse(ankX + side * 1.2, ankY + 4.4, 7.8, 1.5, side * 0.08, 0, 6.2832);
       ctx.fill();
     }
-    leg(-1, ph);
-    leg(1, ph + Math.PI);
+    leg(-1, Math.sin(ph));
+    leg(1, -Math.sin(ph));
   }
 
   function drawBogdan(t, moved) {
