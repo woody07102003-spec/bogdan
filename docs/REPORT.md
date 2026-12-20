@@ -77,9 +77,23 @@ PASS no console/page errors
 Визуально проверено скриншотами 390×844 (старт, бег, поимка, поле с короной/браслетом/облачком/комбо):
 девушка читается, поле спокойное, карточка аккуратная.
 
-## Live-проверка
+## Live-проверка (деплой `a2858be`)
 
-_(заполняется после деплоя см. коммит и curl ниже)_
+- GitHub Actions run `50646908866` — `completed success` (Deploy to GitHub Pages).
+- HTTP (через прокси, `Cache-Control: no-cache`): `/` 200, `/index.html` 200, `/sw.js` 200,
+  `/src/core.js` 200, `/src/girl.js` 200, `/src/main.js` 200, `/assets/style.css` 200,
+  `/assets/bogdan-photo.png` 200, `/assets/bogdan-club.jpg` 200.
+- Символы последнего коммита в live-файлах: `sw.js` — `bogdan-v3` (1); `src/main.js` —
+  `buildBackground` (2), `placeBubble` (2); `src/core.js` — `COMBO_WINDOW` (3), `crown` (1);
+  `src/girl.js` — `headOffx` (53); `index.html` — `id="combo"` (1).
+
+## Журнал решений
+
+- `AGENTS.md` обновить не удалось: защищённый файл инструкций агента, запрос на запись истёк без ответа
+  (по правилу скилла не ретраили). Решения продублированы в `README.md` (статус/механика) и здесь.
+- Фон поля вынесен в offscreen-кэш (`buildBackground`, сброс в `resize`): без кэша 4 полноэкранных
+  градиента + 58 обводок дорожек на кадр роняли FPS в headless (таймеры не успевали за wall-clock).
+- Пружина груди: при `moving=false` цель теперь ~0 (раньше была −4.4 и грудь «втягивалась» в покое).
 
 ## Что осталось
 
